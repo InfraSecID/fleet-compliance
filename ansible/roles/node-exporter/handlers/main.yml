@@ -1,0 +1,30 @@
+---
+# Handlers node-exporter -- dijalankan HANYA bila task notify berubah.
+# MENGAPA handler terpisah: reload/restart mahal, jangan lakukan tiap run.
+
+- name: Reload systemd user
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
+- name: Reload systemd system
+  ansible.builtin.systemd:
+    daemon_reload: true
+  become: true
+
+- name: Restart node_exporter user
+  ansible.builtin.systemd:
+    name: "node_exporter@{{ inventory_hostname }}.service"
+    scope: user
+    state: restarted
+    daemon_reload: true
+  when: node_exporter_systemd_scope == 'user'
+
+- name: Restart node_exporter system
+  ansible.builtin.systemd:
+    name: "node_exporter@{{ inventory_hostname }}.service"
+    scope: system
+    state: restarted
+    daemon_reload: true
+  become: true
+  when: node_exporter_systemd_scope == 'system'

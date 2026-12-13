@@ -1,0 +1,11 @@
+[Unit]
+Description=Run fleet compliance checks every five minutes for {{ inventory_hostname }}
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec={{ compliance_interval }}
+Persistent=true
+Unit=fleet-compliance-{{ inventory_hostname }}.service
+
+[Install]
+WantedBy={{ 'timers.target' if compliance_systemd_scope == 'user' else 'timers.target' }}

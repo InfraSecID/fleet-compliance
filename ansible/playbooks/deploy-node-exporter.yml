@@ -1,0 +1,6 @@
+---
+- name: Deploy Node Exporter to fleet
+  hosts: fleet
+  gather_facts: true
+  roles:
+    - node-exporter

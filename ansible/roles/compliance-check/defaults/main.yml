@@ -1,0 +1,3 @@
+---
+compliance_interval: 5min
+compliance_systemd_scope: "{{ node_exporter_systemd_scope | default('user') }}"

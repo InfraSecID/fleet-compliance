@@ -1,0 +1,6 @@
+---
+- name: Deploy compliance checker to fleet
+  hosts: fleet
+  gather_facts: true
+  roles:
+    - compliance-check

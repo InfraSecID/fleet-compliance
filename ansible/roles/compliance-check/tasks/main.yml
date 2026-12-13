@@ -1,0 +1,99 @@
+---
+- name: Ensure compliance checker directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ compliance_dir }}"
+    - "{{ node_exporter_textfile_dir }}"
+    - "{{ compliance_systemd_dir }}"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+
+- name: Ensure restricted checker account exists for system units
+  ansible.builtin.user:
+    name: "{{ node_exporter_service_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+  become: true
+  when: compliance_systemd_scope == 'system'
+
+- name: Allow checker account to write textfile metrics
+  ansible.builtin.file:
+    path: "{{ node_exporter_textfile_dir }}"
+    state: directory
+    owner: "{{ node_exporter_service_user }}"
+    group: "{{ node_exporter_service_user }}"
+    mode: "0755"
+  become: true
+  when: compliance_systemd_scope == 'system'
+
+- name: Deploy compliance checker
+  ansible.builtin.copy:
+    src: "{{ fleet_root }}/compliance-checker/main.py"
+    dest: "{{ compliance_dir }}/main.py"
+    mode: "0755"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  notify:
+    - Reload compliance systemd user
+    - Reload compliance systemd system
+
+- name: Deploy compliance check definitions
+  ansible.builtin.copy:
+    src: "{{ fleet_root }}/compliance-checker/checks.yaml"
+    dest: "{{ compliance_dir }}/checks.yaml"
+    mode: "0644"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  notify:
+    - Reload compliance systemd user
+    - Reload compliance systemd system
+
+- name: Deploy node-specific drift baseline
+  ansible.builtin.copy:
+    src: "{{ fleet_root }}/compliance-checker/baselines/{{ node_role }}.yml"
+    dest: "{{ compliance_dir }}/baseline.yml"
+    mode: "0644"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  notify:
+    - Reload compliance systemd user
+    - Reload compliance systemd system
+
+- name: Install compliance checker service unit
+  ansible.builtin.template:
+    src: compliance-check.service.j2
+    dest: "{{ compliance_systemd_dir }}/fleet-compliance-{{ inventory_hostname }}.service"
+    mode: "0644"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  notify:
+    - Reload compliance systemd user
+    - Reload compliance systemd system
+
+- name: Install compliance checker timer unit
+  ansible.builtin.template:
+    src: compliance-check.timer.j2
+    dest: "{{ compliance_systemd_dir }}/fleet-compliance-{{ inventory_hostname }}.timer"
+    mode: "0644"
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  notify:
+    - Reload compliance systemd user
+    - Reload compliance systemd system
+
+- name: Enable and start compliance timer (user scope)
+  ansible.builtin.systemd:
+    name: "fleet-compliance-{{ inventory_hostname }}.timer"
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: compliance_systemd_scope == 'user'
+
+- name: Enable and start compliance timer (system scope)
+  ansible.builtin.systemd:
+    name: "fleet-compliance-{{ inventory_hostname }}.timer"
+    scope: system
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true
+  when: compliance_systemd_scope == 'system'

@@ -1,0 +1,100 @@
+# Runbook Operasional
+
+## Menambah node ke fleet
+
+1. Buat VM Ubuntu/Debian di jaringan lab dan buat akun SSH tanpa password
+   interaktif; batasi sudo sesuai kebutuhan instalasi.
+2. Tambahkan node ke salah satu grup di `ansible/inventory/hosts.ssh.ini`:
+   hostname inventory, alamat IP, role, port 9100, alamat listen dan source
+   Prometheus yang diperbolehkan.
+3. Tambahkan baseline untuk role di `compliance-checker/baselines/` bila
+   role-nya baru.
+4. Verifikasi akses:
+
+   ```bash
+   cd ansible
+   ANSIBLE_CONFIG=ansible.cfg ansible -i inventory/hosts.ssh.ini fleet -m ping
+   ```
+
+5. Deploy:
+
+   ```bash
+   ANSIBLE_CONFIG=ansible.cfg ansible-playbook \
+     -i inventory/hosts.ssh.ini playbooks/site.yml \
+     -e node_exporter_systemd_scope=system
+   ```
+
+6. Tambahkan target IP/label node baru pada `docker-compose/config/prometheus/prometheus.yml`,
+   reload Prometheus melalui `POST /-/reload`, lalu cek `up{job="node"}`.
+
+## Menambah compliance check
+
+1. Tambahkan item baru di `compliance-checker/checks.yaml` dengan ID unik,
+   deskripsi, severity, timeout, jenis, dan kriteria lulus yang eksplisit.
+2. Default saat alat/file tidak tersedia adalah fail (fail-closed). Set
+   `on_missing: skip` hanya jika ketidaktersediaan memang bukan pelanggaran.
+3. Jalankan checker `--dry-run`, validasi bahwa ada metric baru, lalu jalankan
+   `python3 -m unittest discover -s tests -v`.
+4. Bila check perlu alert khusus, tambahkan rule di `alerts.yml` dan test
+   sintaks memakai `promtool check rules`.
+
+## Node Exporter down
+
+1. Periksa target `up{job="node"}` di Prometheus, alamat, port, dan label.
+2. Pada simulasi: `systemctl --user status node_exporter@fleet-web-01`.
+   Untuk system scope: `systemctl status node_exporter@fleet-web-01`.
+3. Periksa log unit: `journalctl --user -u node_exporter@fleet-web-01` atau
+   `journalctl -u node_exporter@fleet-web-01`.
+4. Dari node jalankan binary dengan opsi unit secara manual, lalu verifikasi
+   `curl http://127.0.0.1:9100/metrics`.
+5. Untuk VM, verifikasi firewall hanya menerima koneksi dari host Prometheus,
+   bukan seluruh subnet publik. Perbaiki inventory/config dan jalankan playbook
+   ulang; role seharusnya idempotent.
+
+## Checker stale atau metrics tidak muncul
+
+- Pastikan timer aktif (`systemctl --user list-timers` atau
+  `systemctl list-timers`).
+- Untuk unit user, sesi user harus aktif; enable lingering hanya jika memang
+  dibutuhkan dan setelah memahami dampaknya.
+- Jalankan oneshot untuk melihat error langsung:
+  `systemctl --user start fleet-compliance-fleet-web-01.service`.
+- Pastikan checker menulis `compliance.prom` di textfile collector directory
+  dan Node Exporter memiliki izin baca.
+- Lihat log; kegagalan konfigurasi ditandai exit non-zero, sedangkan check
+  individual yang gagal tetap menghasilkan metrics dan tidak menghentikan run.
+
+## Alert drift, resolusi, dan rollback
+
+1. Gunakan VM lab, pastikan baseline aktual tersimpan dalam Git, dan siapkan
+   rollback sebelum mengubah service/sysctl.
+2. Ubah satu item secara manual pada node lab; tunggu timer dan interval alert
+   (10 menit), lalu lihat Prometheus `config_drift == 1` dan Alertmanager.
+3. Kembalikan tepat ke baseline dan verifikasi metric menjadi `0`; alert akan
+   resolve setelah evaluasi Prometheus.
+4. Jangan gunakan `scripts/demo-drift.sh` sebagai bukti notifikasi end-to-end:
+   skrip itu hanya memakai baseline sementara, tidak mengubah host, dan
+   memverifikasi jalur metric checker.
+
+Rollback konfigurasi Ansible dengan revert perubahan baseline/inventory di
+Git lalu jalankan playbook lagi. Bila versi exporter bermasalah, pin versi
+sebelumnya di `ansible/inventory/group_vars/all.yml` dan deploy ulang. Untuk
+menghentikan stack: `scripts/stop-stack.sh`; data dashboard/TSDB tetap ada
+di Docker volumes. Jangan hapus volume kecuali data memang boleh dibuang.
+
+## Laporan mingguan
+
+Jalankan `python3 scripts/weekly-report.py` secara manual untuk menguji koneksi
+Prometheus. Timer user disimpan di `scripts/systemd`; sesuaikan clone path,
+kemudian `systemctl --user enable --now fleet-weekly-report.timer`. Cek status
+timer dan output di `reports/`.
+
+## Safety / konfigurasi rahasia
+
+- Jangan commit `.env`, Grafana password, webhook URL, SSH private key, atau
+  output laporan yang mungkin berisi data internal.
+- `scripts/setup-host.sh` hanya memeriksa dependensi.
+- Playbook mode SSH dapat membuat user sistem dan memasang unit systemd pada
+  VM target; periksa inventory dan jalankan `--syntax-check`/`--check` dahulu.
+- Batasi akses ke Grafana/Prometheus dan pastikan port 9100 tidak terekspos
+  di luar jaringan monitoring.

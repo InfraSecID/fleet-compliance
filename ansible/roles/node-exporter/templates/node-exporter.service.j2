@@ -1,0 +1,35 @@
+# =============================================================================
+# Template: node_exporter systemd unit
+# MENGAPA systemd template unit (@instance):
+#   Satu file unit melayani semua node -- instance name = inventory_hostname.
+#   Idempotent: mengubah port cukup ubah inventory, handler restart otomatis.
+# MENGAPA Restart=on-failure (bukan always):
+#   Exporter crash karena config salah harus kelihatan sebagai down di
+#   Prometheus (alert NodeDown), bukan di-hide oleh restart loop tanpa henti.
+# =============================================================================
+[Unit]
+Description=Prometheus Node Exporter ({{ inventory_hostname }})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+{% if node_exporter_systemd_scope == 'system' %}
+User={{ node_exporter_service_user }}
+Group={{ node_exporter_service_user }}
+{% endif %}
+# User=%u pada unit user-scope = pemilik session; pada system scope diganti
+# User=nobody oleh systemd bila unit dipindah -- lihat runbook.md §rollback.
+ExecStart={{ node_exporter_bindir }}/node_exporter \
+  --web.listen-address={{ node_exporter_listen_address }}:{{ node_exporter_port }} \
+  --collector.textfile.directory={{ node_exporter_textfile_dir }} \
+  --web.telemetry-path=/metrics
+Restart=on-failure
+RestartSec=5s
+# Hardening minimum (aman untuk user scope; systemd --user memakai sebagian)
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=read-only
+
+[Install]
+WantedBy=default.target

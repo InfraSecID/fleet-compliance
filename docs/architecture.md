@@ -1,5 +1,5 @@
 # Dokumen Arsitektur — Linux Fleet Management & Compliance Dashboard
-**Versi:** 1.0 &nbsp;|&nbsp; **Tanggal:** 2026-12-13 &nbsp;|&nbsp; **Status:** Menunggu approval (Phase 0)
+**Versi:** 1.0 &nbsp;|&nbsp; **Tanggal:** 2026-12-13 &nbsp;|&nbsp; **Status:** Arsitektur v1 diimplementasikan; VM nyata masih opsional
 
 Dokumen ini menjelaskan **kenapa** arsitektur dipilih demikian, bukan hanya
 **apa** yang dibangun. Setiap keputusan disertai alasan agar bisa dipertahankan
@@ -120,12 +120,12 @@ flowchart TB
 
 | # | Komponen | Versi (stable terbaru) | Peran | Kenapa komponen ini? |
 |---|----------|------------------------|-------|----------------------|
-| 1 | **Node Exporter** | 1.9.x | Expose metrics OS/hardware (CPU, mem, disk, uptime) dari tiap node | Standar de-facto ecosystem Prometheus; tidak perlu agent lain; sudah mendukung **textfile collector** sehingga compliance metrics bisa ikut ter-scrape tanpa komponen tambahan. |
-| 2 | **Ansible** | 11.x (core) | Inventory management, deploy agent, eksekusi compliance check, orkestrasi drift remediation | Agentless (cuma butuh SSH), **idempotent** (module `state=present` → run ke-2 `changed=0`), declarative — cocok untuk demo idempotency. |
-| 3 | **Prometheus** | 3.x | Metrics collection, storage TSDB, eval alert rules, query API untuk laporan | Pull model → node yang mati otomatis terdeteksi (`up == 0`); PromQL memudahkan hitung skor rata-rata 7 hari untuk laporan. |
-| 4 | **Grafana** | 12.x | Visualisasi: gauge skor, tabel fail, tren 7 hari, status node | Provisioning via file → dashboard reproducible dari Git (tidak klik-klik manual). |
-| 5 | **Alertmanager** | 0.28.x | Dedup, silencing, routing, templating alert → Telegram/email | Dipisah dari Prometheus karena **alerting policy berbeda dari storage**; bisa route per severity tanpa ubah rules. |
-| 6 | **Custom Compliance Checker** (Python) | Python 3.12 | Menjalankan baseline checks → output format Prometheus di textfile collector | Kenapa Python, bukan Ansible saja: Ansible bagus untuk **remediation**, tapi butuh SSH setiap 5 menit = overhead & single point of failure (controller mati = monitoring mati). Checker lokal jalan **otomatis di node**, Ansible cuma untuk deploy. |
+| 1 | **Node Exporter** | 1.13.1 | Expose metrics OS/hardware (CPU, mem, disk, uptime) dari tiap node | Standar de-facto ecosystem Prometheus; tidak perlu agent lain; sudah mendukung **textfile collector** sehingga compliance metrics bisa ikut ter-scrape tanpa komponen tambahan. |
+| 2 | **Ansible** | Core 2.21.x (local validation) | Inventory management, deploy agent, eksekusi compliance check, orkestrasi drift remediation | Agentless (cuma butuh SSH), **idempotent** (module `state=present` → run ke-2 `changed=0`), declarative — cocok untuk demo idempotency. |
+| 3 | **Prometheus** | 3.17.0 | Metrics collection, storage TSDB, eval alert rules, query API untuk laporan | Pull model → node yang mati otomatis terdeteksi (`up == 0`); PromQL memudahkan hitung skor rata-rata 7 hari untuk laporan. |
+| 4 | **Grafana** | 12.3.1 (Compose pin) | Visualisasi: gauge skor, tabel fail, tren 7 hari, status node | Provisioning via file → dashboard reproducible dari Git (tidak klik-klik manual). |
+| 5 | **Alertmanager** | 0.35.1 | Dedup, silencing, routing, templating alert → webhook opsional | Dipisah dari Prometheus karena **alerting policy berbeda dari storage**; bisa route per severity tanpa ubah rules. |
+| 6 | **Custom Compliance Checker** (Python) | Python 3.10+ (uji lokal 3.12) | Menjalankan baseline checks → output format Prometheus di textfile collector | Kenapa Python, bukan Ansible saja: Ansible bagus untuk **remediation**, tapi butuh SSH setiap 5 menit = overhead & single point of failure (controller mati = monitoring mati). Checker lokal jalan **otomatis di node**, Ansible cuma untuk deploy. |
 | 7 | **systemd timer** | bawaan OS | Menjalankan checker tiap 5 menit + laporan mingguan Senin 07:00 | Kenapa systemd timer, bukan cron: punya `OnCalendar` konsisten, log via `journalctl`, dependency (`After=network-online.target`), dan retry (`Persistent=true` jika host sempat mati. |
 | 8 | **PostgreSQL** | 17.x | *(Opsional)* historis hasil compliance untuk long-term trend | **Keputusan: TIDAK dipakai di v1.** Prometheus TSDB (retention 15–90 hari) sudah cukup untuk tren 7–30 hari. Menambah DB = menambah backup/maintenance yang tidak menambah nilai demo. Bisa ditambahkan nanti untuk audit jangka panjang (>90 hari). |
 | 9 | **Docker Compose** | v2 | Menjalankan Prometheus/Grafana/Alertmanager sebagai satu stack | Stack observability **stateless & terisolasi** dari host; `docker compose up -d` = satu perintah reproducible. Ansible/Tidak pakai Docker untuk agent di node karena targetnya host fisik/VM nyata. |
@@ -163,7 +163,7 @@ referensi CIS Benchmark.
 | 4 | `fail2ban_running` | Fail2ban service running (anti brute-force) | high | `systemctl is-active fail2ban` = active | 5.2.1.2 (profil) |
 | 5 | `unattended_upgrades` | Automatic security updates aktif | high | `systemctl is-active unattended-upgrades` = active + `Unattended-Upgrade "1" di /etc/apt/apt.conf.d/20auto-upgrades` | 1.9 / 1.10 |
 | 6 | `kernel_aslr` | `kernel.randomize_va_space=2` (ASLR penuh) | high | `sysctl -n kernel.randomize_va_space` = `2` | 1.5.3 |
-| 7 | `no_critical_cve_pkg` | Tidak ada paket terinstall dengan CVE critical (via `apt list --security --upgradable` + audit) | **critical** | `apt-get -s upgrade` untuk update keamanan kosong, ATAU output `debsecan`/`aptitude safe-upgrade` kosong. *(di demo: pakai cek update keamanan tertunda)* | 1.10 |
+| 7 | `no_pending_security_updates` | Tidak ada upgrade OS tertunda (proxy konservatif; bukan pemindai CVE) | **critical** | `apt-get -s upgrade` tidak melaporkan paket tertunda. Untuk verifikasi CVE kritis, jalankan Trivy/debsecan dengan database advisory terpisah. | 1.10 |
 | 8 | `uid0_only_root` | Hanya user `root` yang memiliki UID 0 | **critical** | `awk -F: '$3==0{print $1}' /etc/passwd` → hanya `root` | 6.2.4 |
 | 9 | `password_max_days` | `PASS_MAX_DAYS <= 90` | medium | `grep ^PASS_MAX_DAYS /etc/login.defs` ≤ 90 | 5.5.1.2 |
 | 10 | `auditd_running` | Auditd running & enabled | high | `systemctl is-active auditd` = active | 4.1.3 |
@@ -326,14 +326,14 @@ pip install pyyaml prometheus-client
 
 | Fase | Deliverable | Bukti keberhasilan |
 |------|-------------|--------------------|
-| 0 | dokumen ini | review & approval |
-| 1 | `inventory/hosts.ini` + `docs/inventory.md` | output `ansible all -m ping` sukses |
-| 2 | role `node-exporter` + playbook | run 1 & run 2 → run 2 `changed=0`; `curl :9100/metrics` |
-| 3 | `compliance-checker/main.py` + role + timer | `curl :9100/metrics \| grep compliance` |
-| 4 | docker-compose stack + dashboard | stack `up`, dashboard terprovisioning |
-| 5 | baselines + drift alert | alert firing di Alertmanager → resolve |
-| 6 | `weekly-report.py` + timer | file `reports/weekly-*.html` tergenerate |
-| 7 | README + runbook + script video | kelengkapan dokumen |
+| 0 | dokumen ini | arsitektur dan asumsi dicatat |
+| 1 | inventory lokal + SSH contoh + `docs/inventory.md` | local ping; VM SSH perlu alamat dan credential operator |
+| 2 | role `node-exporter` + playbook | syntax/idempotency check; deploy memerlukan systemd/akses VM |
+| 3 | checker + role/timer | unit test dan output textfile |
+| 4 | Compose + dashboard | file tervalidasi; container runtime diperlukan untuk start |
+| 5 | baseline + drift metric/alert | drift aman diuji via baseline sementara; alert VM perlu lab berjalan |
+| 6 | weekly report + timer | generator HTML diuji dengan API mock |
+| 7 | README + runbook + script video | dokumen operasi dan demo tersedia |
 
 ---
 
@@ -349,5 +349,7 @@ pip install pyyaml prometheus-client
 
 ---
 
-*Dokumen ini adalah Phase 0. Menunggu konfirmasi sebelum lanjut ke Phase 1
-(setup environment & VM fleet).*
+**Batasan implementasi lokal:** inventory lokal berisi tiga host logis pada satu
+kernel. Pembuatan VM, SSH key, perubahan firewall/host, serta screenshot/video
+dashboard memerlukan lingkungan lab interaktif dan tidak dilakukan otomatis.
+Gunakan `docs/inventory.md` dan `docs/runbook.md` untuk mengaktifkan mode VM.

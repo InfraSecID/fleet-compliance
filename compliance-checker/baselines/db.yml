@@ -1,0 +1,21 @@
+# Baseline drift: fleet-db-01 (role: db)
+version: 1
+node: fleet-db-01
+role: db
+
+required_packages:
+  - curl
+  - ufw
+  - fail2ban
+  - openssh-server
+  - acl
+
+required_services:
+  - ssh
+  - ufw
+
+required_sysctl:
+  kernel.randomize_va_space: "2"
+  net.ipv4.ip_forward: "0"
+
+file_hashes: {}

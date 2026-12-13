@@ -1,0 +1,7 @@
+---
+- name: Configure fleet monitoring and compliance
+  hosts: fleet
+  gather_facts: true
+  roles:
+    - node-exporter
+    - compliance-check

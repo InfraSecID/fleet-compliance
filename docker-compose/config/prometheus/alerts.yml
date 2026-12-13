@@ -1,0 +1,47 @@
+groups:
+  - name: fleet-compliance
+    rules:
+      - alert: ComplianceScoreLow
+        expr: compliance_score < 0.7
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Compliance score rendah pada {{ $labels.node }}"
+          description: "Skor {{ $value | humanizePercentage }} bertahan di bawah 70% selama 5 menit."
+
+      - alert: NodeDown
+        expr: up{job="node"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Node Exporter tidak dapat di-scrape: {{ $labels.node }}"
+          description: "Target {{ $labels.instance }} tidak merespons selama 1 menit."
+
+      - alert: SSHRootLoginEnabled
+        expr: compliance_check{check="ssh_root_login",status="fail"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SSH root login belum dinonaktifkan pada {{ $labels.node }}"
+          description: "Check ssh_root_login melaporkan fail."
+
+      - alert: ConfigDriftDetected
+        expr: config_drift == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Config drift pada {{ $labels.node }}"
+          description: "Item {{ $labels.item }} berbeda dari baseline selama 10 menit."
+
+      - alert: ComplianceCheckerStale
+        expr: time() - compliance_last_run_timestamp_seconds > 900
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Compliance checker stale pada {{ $labels.node }}"
+          description: "Checker tidak menulis metrics baru dalam lebih dari 15 menit."

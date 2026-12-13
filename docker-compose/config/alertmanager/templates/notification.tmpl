@@ -1,0 +1,12 @@
+{{ define "fleet.title" }}[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}{{ end }}
+{{ define "fleet.message" }}
+Status: {{ .Status }}
+Alerts: {{ len .Alerts }}
+{{ range .Alerts }}
+- Node: {{ .Labels.node }}
+  Severity: {{ .Labels.severity }}
+  Summary: {{ .Annotations.summary }}
+  Details: {{ .Annotations.description }}
+  Started: {{ .StartsAt }}
+{{ end }}
+{{ end }}

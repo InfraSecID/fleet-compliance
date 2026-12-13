@@ -1,0 +1,17 @@
+[Unit]
+Description=Fleet compliance checks for {{ inventory_hostname }}
+After=network-online.target
+
+[Service]
+Type=oneshot
+{% if compliance_systemd_scope == 'system' %}
+User={{ node_exporter_service_user }}
+Group={{ node_exporter_service_user }}
+{% endif %}
+Environment=FLEET_NODE={{ inventory_hostname }}
+ExecStart=/usr/bin/python3 {{ compliance_dir }}/main.py --node {{ inventory_hostname }} --checks {{ compliance_dir }}/checks.yaml --baseline {{ compliance_dir }}/baseline.yml --output {{ node_exporter_textfile_dir }}/compliance.prom
+UMask=0027
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths={{ node_exporter_textfile_dir }}
+ProtectHome=read-only

@@ -1,0 +1,11 @@
+---
+- name: Reload compliance systemd user
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: user
+
+- name: Reload compliance systemd system
+  ansible.builtin.systemd:
+    daemon_reload: true
+    scope: system
+  become: true

@@ -1,0 +1,35 @@
+# =============================================================================
+# group_vars/all.yml -- variabel global untuk SEMUA node
+# =============================================================================
+# Semua versi di-pin eksplisit (bukan "latest") supaya deploy reproducible:
+# playbook bulan depan menghasilkan binary yang sama dengan hari ini.
+# Update versi = perubahan Git yang bisa di-review & di-rollback.
+
+# --- Node Exporter -----------------------------------------------------------
+node_exporter_version: "1.13.1"
+node_exporter_arch_map:
+  x86_64: "amd64"
+  aarch64: "arm64"
+  armv7l: "armv7"
+  i386: "386"
+node_exporter_arch: "{{ node_exporter_arch_map[ansible_facts.architecture] | default('amd64') }}"
+node_exporter_url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+
+# --- Systemd scope ----------------------------------------------------------
+# MENGAPA user scope: environment demo tidak punya passwordless sudo.
+# Di server produksi dengan root: set node_exporter_systemd_scope=system dan
+# path berubah ke /usr/local/bin + /var/lib/node_exporter (lihat runbook.md).
+node_exporter_systemd_scope: user   # user | system
+fleet_root: "{{ lookup('env', 'FLEET_ROOT') | default(playbook_dir | dirname | dirname, true) }}"
+node_exporter_bindir: "{{ '/usr/local/bin' if node_exporter_systemd_scope == 'system' else fleet_root + '/.local/bin' }}"
+node_exporter_root: "{{ '/usr/local/lib/node_exporter' if node_exporter_systemd_scope == 'system' else fleet_root + '/.local/share/node_exporter' }}"
+node_exporter_textfile_dir: "{{ '/var/lib/node_exporter/textfile_collector' if node_exporter_systemd_scope == 'system' else fleet_root + '/state/' + inventory_hostname + '/textfile' }}"
+node_exporter_listen_address: "127.0.0.1"
+node_exporter_allowed_source: "127.0.0.1"
+node_exporter_service_user: node_exporter
+
+# --- Compliance checker -----------------------------------------------------
+compliance_dir: "{{ '/opt/fleet-compliance' if compliance_systemd_scope == 'system' else fleet_root + '/compliance-checker' }}"
+compliance_state_dir: "{{ fleet_root }}/state/{{ inventory_hostname }}"
+compliance_systemd_scope: "{{ node_exporter_systemd_scope }}"
+compliance_systemd_dir: "{{ '/etc/systemd/system' if compliance_systemd_scope == 'system' else ansible_env.HOME + '/.config/systemd/user' }}"

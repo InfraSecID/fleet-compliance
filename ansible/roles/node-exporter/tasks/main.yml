@@ -1,0 +1,152 @@
+# =============================================================================
+# Role: node-exporter
+# MENGAPA role ini:
+#   - Idempotent penuh: run ke-2 harus changed=0 (dicek via stat + handler).
+#   - Binary diunduh sekali, distat sebelum download (tidak re-download).
+#   - systemd user scope -> jalan tanpa root; unit file di ~/.config/systemd.
+# =============================================================================
+
+# --- 1. Pastikan direktori ada ---------------------------------------------
+- name: Ensure node_exporter directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ node_exporter_bindir }}"
+    - "{{ node_exporter_root }}"
+    - "{{ node_exporter_textfile_dir }}"
+    - "{{ '/etc/systemd/system' if node_exporter_systemd_scope == 'system' else lookup('env', 'HOME') + '/.config/systemd/user' }}"
+  become: "{{ node_exporter_systemd_scope == 'system' }}"
+
+- name: Create restricted node_exporter system account
+  ansible.builtin.user:
+    name: "{{ node_exporter_service_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+  become: true
+  when: node_exporter_systemd_scope == 'system'
+
+- name: Set textfile directory ownership for node_exporter
+  ansible.builtin.file:
+    path: "{{ node_exporter_textfile_dir }}"
+    state: directory
+    owner: "{{ node_exporter_service_user }}"
+    group: "{{ node_exporter_service_user }}"
+    mode: "0755"
+  become: true
+  when: node_exporter_systemd_scope == 'system'
+
+# --- 2. Cek apakah binary sudah terpasang (kunci idempotency) ---------------
+- name: Stat existing node_exporter binary
+  ansible.builtin.stat:
+    path: "{{ node_exporter_bindir }}/node_exporter"
+  register: ne_bin
+
+# A binary already present is checked for its pinned version so upgrades are
+# explicit and do not leave a stale binary behind.
+- name: Read installed node_exporter version
+  ansible.builtin.command: "{{ node_exporter_bindir }}/node_exporter --version"
+  register: ne_version
+  changed_when: false
+  failed_when: false
+  when: ne_bin.stat.exists
+
+- name: Stat versioned node_exporter archive
+  ansible.builtin.stat:
+    path: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+  register: ne_archive
+
+# --- 3. Download only when the pinned archive is not already present --------
+- name: Download node_exporter tarball
+  ansible.builtin.get_url:
+    url: "{{ node_exporter_url }}"
+    dest: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
+    mode: "0644"
+    timeout: 60
+  when: >-
+    ((not ne_bin.stat.exists) or
+    (ne_version.stdout is not defined) or
+    (node_exporter_version not in ne_version.stdout)) and
+    (not ne_archive.stat.exists)
+  become: "{{ node_exporter_systemd_scope == 'system' }}"
+  register: ne_download
+
+- name: Extract node_exporter
+  ansible.builtin.unarchive:
+    src: "{{ node_exporter_root }}/node_exporter.tar.gz"
+    dest: "{{ node_exporter_root }}"
+    remote_src: true
+    creates: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}/node_exporter"
+  when: >-
+    (not ne_bin.stat.exists) or
+    (ne_version.stdout is not defined) or
+    (node_exporter_version not in ne_version.stdout)
+  become: "{{ node_exporter_systemd_scope == 'system' }}"
+
+- name: Symlink binary into bindir
+  ansible.builtin.file:
+    src: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}/node_exporter"
+    dest: "{{ node_exporter_bindir }}/node_exporter"
+    state: link
+    force: true
+    become: "{{ node_exporter_systemd_scope == 'system' }}"
+  notify:
+    - Restart node_exporter user
+    - Restart node_exporter system
+
+# --- 4. Systemd unit (user scope) ------------------------------------------
+- name: Install node_exporter systemd unit (user scope)
+  ansible.builtin.template:
+    src: node-exporter.service.j2
+    dest: "{{ ansible_env.HOME }}/.config/systemd/user/node_exporter@{{ inventory_hostname }}.service"
+    mode: "0644"
+  when: node_exporter_systemd_scope == 'user'
+  notify: Reload systemd user
+  register: ne_unit
+
+- name: Install node_exporter systemd unit (system scope, butuh root)
+  ansible.builtin.template:
+    src: node-exporter.service.j2
+    dest: "/etc/systemd/system/node_exporter@{{ inventory_hostname }}.service"
+    mode: "0644"
+  when: node_exporter_systemd_scope == 'system'
+  become: true
+  notify: Reload systemd system
+  register: ne_unit_sys
+
+# --- 5. Enable + start (idempotent via service module) ---------------------
+- name: Enable and start node_exporter (user scope)
+  ansible.builtin.systemd:
+    name: "node_exporter@{{ inventory_hostname }}.service"
+    scope: user
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: node_exporter_systemd_scope == 'user'
+
+- name: Enable and start node_exporter (system scope)
+  ansible.builtin.systemd:
+    name: "node_exporter@{{ inventory_hostname }}.service"
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: node_exporter_systemd_scope == 'system'
+  become: true
+
+# --- 6. Firewall (hanya bila jadi root & ufw ada) --------------------------
+- name: Allow node_exporter port via ufw
+  ansible.builtin.command: >-
+    ufw allow from {{ node_exporter_allowed_source }}
+    to any port {{ node_exporter_port }} proto tcp
+  become: true
+  when:
+    - node_exporter_systemd_scope == 'system'
+    - ansible_facts.services is defined
+    - >-
+      ansible_facts.services['ufw.service'] is defined or
+      ansible_facts.services['ufw'] is defined
+  register: ufw_rule
+  changed_when: "'Skipping adding existing rule' not in ufw_rule.stdout"
+  failed_when: false

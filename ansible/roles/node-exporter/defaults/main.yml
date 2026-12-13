@@ -1,0 +1,9 @@
+---
+# Conservative defaults for local simulation. SSH inventory overrides the
+# listen address and allowed source because remote Prometheus must reach it.
+node_exporter_version: "1.13.1"
+node_exporter_port: 9100
+node_exporter_listen_address: "127.0.0.1"
+node_exporter_allowed_source: "127.0.0.1"
+node_exporter_systemd_scope: user
+node_exporter_service_user: node_exporter

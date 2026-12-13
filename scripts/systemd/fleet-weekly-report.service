@@ -1,0 +1,9 @@
+[Unit]
+Description=Generate weekly fleet compliance report
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/fleet-compliance
+Environment=PROMETHEUS_URL=http://127.0.0.1:9090
+ExecStart=/usr/bin/python3 %h/fleet-compliance/scripts/weekly-report.py

@@ -1,0 +1,36 @@
+global:
+  # 15-second scrape interval keeps the dashboard responsive while remaining
+  # light enough for a laptop-hosted demo.
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - 127.0.0.1:9093
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["127.0.0.1:9090"]
+
+  # Rootless local simulation: each logical node has an isolated exporter
+  # process/port. In a real VM deployment replace these with VM-IP:9100.
+  - job_name: node
+    static_configs:
+      - targets: ["127.0.0.1:9100"]
+        labels:
+          node: fleet-web-01
+          role: web
+      - targets: ["127.0.0.1:9101"]
+        labels:
+          node: fleet-db-01
+          role: db
+      - targets: ["127.0.0.1:9102"]
+        labels:
+          node: fleet-bastion-01
+          role: bastion

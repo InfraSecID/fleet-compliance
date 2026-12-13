@@ -1,0 +1,196 @@
+# =============================================================================
+# Definisi compliance checks -- CIS Benchmark subset (12 item)
+# =============================================================================
+# Setiap check:
+#   id          : unik, dipakai sebagai label metric
+#   type        : shell | file_mode | sysctl | uid0 | regex_file
+#   severity    : critical/high/medium/low  (dipakai utk alert routing)
+#   on_missing  : perilaku bila command/file tidak tersedia.
+#                 Default "fail" (fail-closed): tak bisa verifikasi = anggap
+#                 tidak patuh. Lebih aman daripada "pass" yang menutupi
+#                 ketiadaan tool keamanan.
+#   timeout     : detik -- check macet dianggap gagal, timer tidak menggantung
+#
+# Catatan portabilitas: command memakai deteksi tool (systemctl/service,
+# ufw/nft/iptables, dpkg/rpm) supaya jalan di Debian/Ubuntu/Mint/Fedora/Arch.
+# =============================================================================
+
+checks:
+  # --- 1. SSH root login harus disabled ------------------------------------
+  - id: ssh_root_login
+    description: PermitRootLogin harus no
+    severity: critical
+    type: shell
+    timeout: 10
+    cmd: |
+      if command -v sshd >/dev/null 2>&1; then
+        sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2; exit}'
+      elif [ -f /etc/ssh/sshd_config ]; then
+        awk 'BEGIN{v="no"} /^[[:space:]]*#?[[:space:]]*PermitRootLogin[[:space:]]/{v=$2} END{print v}' /etc/ssh/sshd_config
+      else
+        echo no-sshd
+      fi
+    expect_equals: no
+
+  # --- 2. SSH password auth harus disabled ----------------------------------
+  - id: ssh_password_auth
+    description: PasswordAuthentication harus no (pakai key-based auth)
+    severity: critical
+    type: shell
+    timeout: 10
+    cmd: |
+      if command -v sshd >/dev/null 2>&1; then
+        sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2; exit}'
+      elif [ -f /etc/ssh/sshd_config ]; then
+        awk 'BEGIN{v="no"} /^[[:space:]]*#?[[:space:]]*PasswordAuthentication[[:space:]]/{v=$2} END{print v}' /etc/ssh/sshd_config
+      else
+        echo no-sshd
+      fi
+    expect_equals: no
+
+  # --- 3. Firewall aktif -----------------------------------------------------
+  - id: firewall_active
+    description: Firewall (ufw/nftables/iptables) aktif dengan policy drop
+    severity: critical
+    type: shell
+    timeout: 15
+    cmd: |
+      if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        echo active-ufw
+      elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
+        echo active-nft
+      elif command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -qE '^-P INPUT (DROP|REJECT)'; then
+        echo active-iptables
+      else
+        echo inactive
+      fi
+    expect_regex: ^active
+
+  # --- 4. Fail2ban running ---------------------------------------------------
+  - id: fail2ban_running
+    description: Fail2ban aktif (anti brute-force SSH)
+    severity: high
+    type: shell
+    timeout: 10
+    cmd: |
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl is-active fail2ban 2>/dev/null || echo inactive
+      elif command -v service >/dev/null 2>&1; then
+        service fail2ban status >/dev/null 2>&1 && echo active || echo inactive
+      else
+        echo inactive
+      fi
+    expect_regex: ^active
+
+  # --- 5. Unattended-upgrades aktif -----------------------------------------
+  - id: unattended_upgrades
+    description: Automatic security updates aktif
+    severity: high
+    type: shell
+    timeout: 15
+    cmd: |
+      if [ -f /etc/apt/apt.conf.d/20auto-upgrades ] && grep -q 'APT::Periodic::Unattended-Upgrade "1"' /etc/apt/apt.conf.d/20auto-upgrades 2>/dev/null; then
+        echo enabled
+      elif command -v dnf >/dev/null 2>&1 && systemctl is-active dnf-automatic 2>/dev/null | grep -q active; then
+        echo enabled
+      elif command -v pacman >/dev/null 2>&1 && systemctl is-active pacman.timer 2>/dev/null | grep -q active; then
+        echo enabled
+      elif systemctl is-enabled unattended-upgrades 2>/dev/null | grep -q enabled; then
+        echo enabled
+      else
+        echo disabled
+      fi
+    expect_equals: enabled
+
+  # --- 6. Kernel ASLR penuh --------------------------------------------------
+  - id: kernel_aslr
+    description: kernel.randomize_va_space=2 (ASLR penuh)
+    severity: high
+    type: sysctl
+    key: kernel.randomize_va_space
+    expect_equals: "2"
+
+  # --- 7. Tidak ada update keamanan tertunda --------------------------------
+  - id: no_pending_security_updates
+    description: Tidak ada upgrade OS tertunda (proxy konservatif; bukan pemindai CVE)
+    severity: critical
+    type: shell
+    timeout: 60
+    cmd: |
+      if command -v apt-get >/dev/null 2>&1; then
+        # apt-get simulation does not modify packages; counting all upgrades is
+        # conservative but does not replace a vulnerability-database scan.
+        apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null | awk '/^[0-9]* upgraded/{print $1; exit}'
+      elif command -v dnf >/dev/null 2>&1; then
+        dnf -q updateinfo list security 2>/dev/null | grep -c 'CVE-' || echo 0
+      elif command -v pacman >/dev/null 2>&1; then
+        checkupdates 2>/dev/null | wc -l || echo 0
+      else
+        echo 0
+      fi
+    expect_equals: "0"
+
+  # --- 8. Hanya root yang UID 0 ---------------------------------------------
+  - id: uid0_only_root
+    description: Tidak ada user selain root dengan UID 0
+    severity: critical
+    type: uid0
+
+  # --- 9. Password max days <= 90 -------------------------------------------
+  - id: password_max_days
+    description: PASS_MAX_DAYS <= 90 di /etc/login.defs
+    severity: medium
+    type: shell
+    timeout: 10
+    cmd: grep -E '^PASS_MAX_DAYS' /etc/login.defs 2>/dev/null | awk '{print ($2<=90)?"ok":"bad"}'
+    expect_equals: ok
+
+  # --- 10. Auditd running ----------------------------------------------------
+  - id: auditd_running
+    description: Audit daemon aktif (audit trail)
+    severity: high
+    type: shell
+    timeout: 10
+    cmd: |
+      if command -v systemctl >/dev/null 2>&1; then
+        systemctl is-active auditd 2>/dev/null || echo inactive
+      elif command -v service >/dev/null 2>&1; then
+        service auditd status >/dev/null 2>&1 && echo active || echo inactive
+      else
+        echo inactive
+      fi
+    expect_regex: ^active
+
+  # --- 11. /etc/shadow permission ketat --------------------------------------
+  - id: shadow_perm
+    description: /etc/shadow permission 640 atau lebih ketat
+    severity: critical
+    type: file_mode
+    path: /etc/shadow
+    mode_max: 640
+
+  # --- 12. /tmp, /var/tmp, /dev/shm noexec,nosuid,nodev ---------------------
+  - id: tmp_hardened
+    description: Mount point tmp punya opsi noexec,nosuid,nodev
+    severity: medium
+    type: shell
+    timeout: 10
+    cmd: |
+      ok=1
+      for m in /tmp /var/tmp /dev/shm; do
+        opt=$(findmnt -n -o OPTIONS "$m" 2>/dev/null || echo none)
+        case "$opt" in
+          *noexec*) ;;
+          *) ok=0 ;;
+        esac
+        case "$opt" in
+          *nosuid*) ;;
+          *) ok=0 ;;
+        esac
+        case "$opt" in
+          *nodev*) ;;
+          *) ok=0 ;;
+        esac
+      done
+      [ $ok -eq 1 ] && echo hard || echo soft
+    expect_equals: hard

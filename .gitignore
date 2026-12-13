@@ -1,6 +1,9 @@
 .venv/
 .env
+.local/
+state/
 reports/*.html
 __pycache__/
 *.pyc
+*.py[cod]
 *.retry

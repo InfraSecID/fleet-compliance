@@ -1,0 +1,10 @@
+[Unit]
+Description=Run fleet compliance report every Monday morning
+
+[Timer]
+OnCalendar=Mon *-*-* 07:00:00
+Persistent=true
+Unit=fleet-weekly-report.service
+
+[Install]
+WantedBy=timers.target
