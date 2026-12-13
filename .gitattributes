@@ -1,0 +1,2 @@
+.local/share/prometheus-3.17.0.linux-amd64/prometheus filter=lfs diff=lfs merge=lfs -text
+.local/share/prometheus-3.17.0.linux-amd64/promtool filter=lfs diff=lfs merge=lfs -text
