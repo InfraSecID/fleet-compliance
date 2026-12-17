@@ -1,29 +1,42 @@
 # Linux Fleet Management & Compliance Dashboard
 
-Portfolio project untuk inventarisasi tiga node Linux, pemeriksaan baseline
-keamanan, deteksi config drift, observability, alerting, dan laporan mingguan.
-Seluruh komponen dapat dijalankan di **Linux native**, **WSL2 di Windows**, atau
-**fleet VM nyata** lewat SSH. Mode lokal adalah simulasi proses di satu kernel,
-bukan pengganti isolasi VM.
+![Linux](https://img.shields.io/badge/Linux-OS-FCC624?logo=linux&logoColor=black)
+![Ubuntu](https://img.shields.io/badge/Ubuntu-Linux-E95420?logo=ubuntu&logoColor=white)
+![Debian](https://img.shields.io/badge/Debian-Linux-A81D33?logo=debian&logoColor=white)
+![Ansible](https://img.shields.io/badge/Ansible-Automation-EE0000?logo=ansible&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-Monitoring-E6522C?logo=prometheus&logoColor=white)
+![Node Exporter](https://img.shields.io/badge/Node%20Exporter-Metrics-E6522C?logo=prometheus&logoColor=white)
+![Grafana](https://img.shields.io/badge/Grafana-Dashboard-F46800?logo=grafana&logoColor=white)
+![Alertmanager](https://img.shields.io/badge/Alertmanager-Alerting-E6522C?logo=prometheus&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker%20Compose-Optional-2496ED?logo=docker&logoColor=white)
+![Fail2ban](https://img.shields.io/badge/Fail2ban-Intrusion%20Prevention-CC0000)
+![UFW](https://img.shields.io/badge/UFW-Firewall-0078D4)
 
-## Dukungan lingkungan
+Portfolio project for managing three Linux nodes, checking security baselines,
+detecting configuration drift, observability, alerting, and weekly reporting.
+All components can run on **native Linux**, **WSL2 on Windows**, or a **real VM
+fleet** over SSH. Local mode simulates processes on a single kernel; it is not
+a replacement for VM isolation.
 
-| Lingkungan | Mode yang disarankan | Yang dijalankan | Catatan |
+## Environment support
+
+| Environment | Recommended mode | Components | Notes |
 |---|---|---|---|
-| **Linux native** (fisik/laptop, systemd) | Rootless lokal | 3 Node Exporter proses + checker timer `systemd --user` + Prometheus/Alertmanager/Grafana lokal | Paling mudah; check compliance menilai host Linux itu sendiri |
-| **WSL2** (Windows 10 2004+/Windows 11) | Rootless lokal di dalam WSL | Sama seperti Linux native, di dalam distro WSL | **Wajib mengaktifkan systemd** di `/etc/wsl.conf`; clone repo di filesystem Linux WSL (`~`), bukan `/mnt/c` |
-| **VM fleet** (3 VM Ubuntu/Debian) | Inventory SSH + system scope | Checker/Node Exporter sebagai service systemd di tiap VM; stack observability di controller | Controller bisa Linux native, VM lain, atau WSL yang punya akses jaringan ke VM |
-| Docker (opsional di semua lingkungan) | `FLEET_STACK_MODE=docker` | Prometheus/Alertmanager/Grafana via Docker Compose | Di WSL dengan Docker Desktop, mode rootless lebih direkomendasikan (`FLEET_STACK_MODE=local`) |
+| **Native Linux** (physical machine/laptop, systemd) | Local rootless | 3 Node Exporter processes + `systemd --user` checker timer + local Prometheus/Alertmanager/Grafana | Easiest option; compliance checks assess the Linux host itself |
+| **WSL2** (Windows 10 2004+/Windows 11) | Rootless inside WSL | Same as native Linux, inside the WSL distribution | **systemd must be enabled** in `/etc/wsl.conf`; clone the repository in the WSL Linux filesystem (`~`), not `/mnt/c` |
+| **VM fleet** (3 Ubuntu/Debian VMs) | SSH inventory + system scope | Checker/Node Exporter as systemd services on each VM; observability stack on the controller | The controller can be native Linux, another VM, or WSL with network access to the VMs |
+| Docker (optional in all environments) | `FLEET_STACK_MODE=docker` | Prometheus/Alertmanager/Grafana via Docker Compose | With Docker Desktop on WSL, rootless mode is recommended (`FLEET_STACK_MODE=local`) |
 
-Ringkasan singkat:
+Quick summary:
 
-- **Linux native** → jalankan langsung di host; semua fitur termasuk timer.
-- **WSL2** → aktifkan systemd lewat `sudo scripts/setup-wsl.sh --apply`, restart
-  WSL (`wsl --shutdown`), lalu pakai langkah yang sama dengan Linux native.
-- **VM** → siapkan 3 VM, isi `ansible/inventory/hosts.ssh.ini`, jalankan
-  preflight, lalu deploy playbook dengan `-e node_exporter_systemd_scope=system`.
+- **Native Linux** → run directly on the host; all features, including timers, are available.
+- **WSL2** → enable systemd with `sudo scripts/setup-wsl.sh --apply`, restart
+ WSL (`wsl --shutdown`), then follow the native Linux steps.
+- **VM** → prepare 3 VMs, populate `ansible/inventory/hosts.ssh.ini`, run
+ preflight, then deploy the playbook with `-e node_exporter_systemd_scope=system`.
 
-## Arsitektur
+## Architecture
 
 ```mermaid
 flowchart LR
@@ -37,106 +50,106 @@ flowchart LR
   E -->|query_range| I[Weekly HTML report]
 ```
 
-Node Exporter textfile collector dipakai karena compliance adalah *state* saat
-ini, bukan event stream. Prometheus melakukan scrape pull sehingga bisa
-membedakan node mati (`up == 0`) dari check yang gagal. Semua file dan service
-diprovide dari repository agar demo dapat diulang dan direview.
+The Node Exporter textfile collector is used because compliance represents
+current *state*, not an event stream. Prometheus uses pull-based scraping, which
+distinguishes a down node (`up == 0`) from a failed check. All files and services
+are provided by the repository so the demo can be repeated and reviewed.
 
-## Isi project
+## Project contents
 
-| Fase | Implementasi |
+| Phase | Implementation |
 |---|---|
-| 0 | [docs/architecture.md](docs/architecture.md), komponen dan baseline |
+| 0 | [docs/architecture.md](docs/architecture.md), components and baselines |
 | 1 | [ansible/inventory/](ansible/inventory/), [docs/inventory.md](docs/inventory.md) |
-| 2 | Role Node Exporter dan playbook deploy |
-| 3 | Checker Python, 12 checks, textfile metrics, timer systemd |
+| 2 | Node Exporter role and deployment playbook |
+| 3 | Python checker, 12 checks, textfile metrics, systemd timer |
 | 4 | Compose, Prometheus rules, Alertmanager, Grafana datasource/dashboard |
-| 5 | Baseline per role dan metric `config_drift` + alert |
-| 6 | Generator laporan HTML dan systemd timer Senin 07:00 |
-| 7 | README ini, [docs/runbook.md](docs/runbook.md), [docs/video-script.md](docs/video-script.md) |
+| 5 | Per-role baselines and `config_drift` metric + alert |
+| 6 | HTML report generator and systemd timer for Monday at 07:00 |
+| 7 | This README, [docs/runbook.md](docs/runbook.md), [docs/video-script.md](docs/video-script.md) |
 
-## Prasyarat
+## Prerequisites
 
-### Umum (semua lingkungan)
+### General (all environments)
 
-- Host Linux dengan **systemd** (sebagai PID 1) dan `systemd --user` yang
-  berjalan; Python 3.10+; `ansible`/`ansible-playbook`; `curl`; `tar`;
-  `util-linux` (`findmnt`, `systemctl`); `iproute2`. PyYAML opsional (checker
-  punya fallback parser YAML subset).
-- systemd scope `--user` dipakai untuk mode rootless lokal; system scope
-  membutuhkan sudo/root untuk deploy VM.
-- Stack observability memakai salah satu backend:
-  - **Rootless lokal (default, tanpa Docker/root):** binary ter-pin Prometheus,
-    Alertmanager, Grafana, Node Exporter di `.local/`.
-  - **Docker Engine + Compose v2:** service berjalan sebagai container.
-- Akses SSH key dan tiga VM bila memakai mode VM (`hosts.ssh.ini`).
-- Port loopback: `3000` (Grafana), `9090` (Prometheus), `9093`
-  (Alertmanager), `9095` (webhook sink lokal opsional), `9100–9102`
-  (Node Exporter simulasi 3 node).
+- Linux host with **systemd** (as PID 1) and a running `systemd --user`;
+  Python 3.10+; `ansible`/`ansible-playbook`; `curl`; `tar`;
+  `util-linux` (`findmnt`, `systemctl`); `iproute2`. PyYAML is optional (the
+  checker has a fallback subset YAML parser).
+- The `--user` systemd scope is used for local rootless mode; system scope
+  requires sudo/root for VM deployment.
+- The observability stack uses one of these backends:
+  - **Local rootless (default, no Docker/root):** pinned Prometheus,
+    Alertmanager, Grafana, and Node Exporter binaries in `.local/`.
+  - **Docker Engine + Compose v2:** services run as containers.
+- SSH key access and three VMs are required for VM mode (`hosts.ssh.ini`).
+- Loopback ports: `3000` (Grafana), `9090` (Prometheus), `9093`
+  (Alertmanager), `9095` (optional local webhook sink), `9100–9102`
+  (simulated 3-node Node Exporter instances).
 
-Cek kesiapan host dan pasang paket prasyarat dasar:
+Check host readiness and install basic prerequisite packages:
 
 ```bash
-scripts/setup-host.sh             # doctor lintas platform (non-destruktif)
-scripts/setup-host.sh --install   # pasang python3/PyYAML/ansible-core/curl/tar/...
-                                  # butuh sudo; mendukung apt-get, dnf, pacman
+scripts/setup-host.sh             # cross-platform doctor (non-destructive)
+scripts/setup-host.sh --install   # install python3/PyYAML/ansible-core/curl/tar/...
+                                  # requires sudo; supports apt-get, dnf, pacman
 ```
 
-`setup-host.sh` mendeteksi Linux native, VM (`systemd-detect-virt`), container,
-atau WSL; juga memeriksa filesystem repo, status `systemd --user`, linger, dan
-binary stack lokal. Unduh binary ter-pin (idempotent, tanpa root):
+`setup-host.sh` detects native Linux, VMs (`systemd-detect-virt`), containers,
+or WSL; it also checks the repository filesystem, `systemd --user` status,
+linger, and local stack binaries. Download pinned binaries (idempotent, no root):
 
 ```bash
 scripts/install-local-stack.sh
 ```
 
-### Khusus WSL2
+### WSL2-specific
 
-- Windows 10 versi 2004+ atau Windows 11 dengan WSL2 dan distro Ubuntu/Debian.
-- **systemd aktif di dalam WSL.** Jika belum, jalankan dari dalam WSL:
+- Windows 10 version 2004+ or Windows 11 with WSL2 and an Ubuntu/Debian distribution.
+- **systemd must be enabled inside WSL.** If it is not, run this from WSL:
 
   ```bash
-  scripts/setup-wsl.sh              # cek kesiapan WSL
-  sudo scripts/setup-wsl.sh --apply # tulis [boot] systemd=true + linger
+  scripts/setup-wsl.sh              # check WSL readiness
+  sudo scripts/setup-wsl.sh --apply # write [boot] systemd=true + enable linger
   ```
 
-  Lalu dari Windows PowerShell/CMD: `wsl --shutdown`, buka WSL lagi, dan
-  verifikasi dengan `scripts/setup-wsl.sh` (harus melaporkan siap). Manualnya,
-  `/etc/wsl.conf` berisi:
+  Then, from Windows PowerShell/CMD, run `wsl --shutdown`, reopen WSL, and
+  verify with `scripts/setup-wsl.sh` (it should report that WSL is ready).
+  Alternatively, ensure `/etc/wsl.conf` contains:
 
   ```ini
   [boot]
   systemd=true
   ```
 
-- **Clone repo di filesystem Linux WSL** (misal `~/fleet-compliance`), **bukan**
-  `/mnt/c/...`. Filesystem DrvFs `/mnt/c` lambat, permission/symlink bisa
-  bermasalah, dan sering `noexec`.
-- Windows Firewall tetap menjadi boundary jaringan sebenarnya; `ufw`/`auditd`
-  di WSL hanya mengatur namespace Linux di dalam WSL.
+- **Clone the repository in the WSL Linux filesystem** (for example,
+  `~/fleet-compliance`), **not** `/mnt/c/...`. The DrvFs `/mnt/c` filesystem is
+  slow, permissions/symlinks can be problematic, and it is often mounted `noexec`.
+- Windows Firewall remains the actual network boundary; `ufw`/`auditd` in WSL
+  only manage the Linux namespace inside WSL.
 
-### Khusus VM fleet
+### VM fleet-specific
 
-- Tiga VM Ubuntu/Debian (bisa LXD, VirtualBox, VMware, KVM, cloud) dengan IP
-  yang bisa dijangkau controller.
-- Akun SSH khusus (misal `ansible`) dengan key-based auth dan sudo NOPASSWD
-  untuk deploy.
-- Port `9100` VM hanya diizinkan dari IP controller/Prometheus; jangan buka ke
-  seluruh jaringan publik.
+- Three Ubuntu/Debian VMs (for example, LXD, VirtualBox, VMware, KVM, or cloud)
+  with IPs reachable from the controller.
+- A dedicated SSH account (for example, `ansible`) with key-based
+  authentication and NOPASSWD sudo for deployment.
+- VM port `9100` should only be allowed from the controller/Prometheus IP; do
+  not expose it to the public internet.
 
-## Mulai cepat: Linux native (rootless, tanpa root)
+## Quick start: native Linux (rootless, no root)
 
-Diuji di Linux Mint/Ubuntu tanpa passwordless sudo dan tanpa Docker. Semua
-komponen berjalan sebagai user biasa lewat systemd `--user` + proses lokal yang
-di-bind ke loopback.
+Tested on Linux Mint/Ubuntu without passwordless sudo and without Docker. All
+components run as a regular user via systemd `--user` and local processes bound
+to loopback.
 
 ```bash
 git clone <url-repo> ~/fleet-compliance
 cd ~/fleet-compliance
 
-scripts/setup-host.sh --install     # sekali; pasang paket prasyarat
+scripts/setup-host.sh --install     # run once; install prerequisite packages
 cp .env.example .env
-# Ganti GRAFANA_ADMIN_PASSWORD dengan nilai kuat; webhook opsional.
+# Replace GRAFANA_ADMIN_PASSWORD with a strong value; webhook is optional.
 chmod 600 .env
 
 scripts/install-local-stack.sh      # unduh binary ter-pin ke .local/
@@ -153,45 +166,45 @@ curl -fsS http://127.0.0.1:9090/-/healthy
 curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-Dashboard: <http://127.0.0.1:3000> (login memakai kredensial `.env`).
-Prometheus ada di <http://127.0.0.1:9090>; Alertmanager di
+Dashboard: <http://127.0.0.1:3000> (log in with the `.env` credentials).
+Prometheus is at <http://127.0.0.1:9090>; Alertmanager is at
 <http://127.0.0.1:9093>.
 
 Catatan mode lokal:
 
-- Tiga node (`fleet-web-01`, `fleet-db-01`, `fleet-bastion-01`) adalah proses
-  logis di host yang sama (`ansible_connection=local`) dengan port `9100–9102`
-  dan direktori state `state/<node>/`. Ketiganya berbagi kernel/akun Linux host;
-  check yang bergantung pada service/kernel menggambarkan host tersebut, bukan
-  tiga OS berbeda. Untuk isolasi nyata, pakai mode VM.
-- `scripts/start-stack.sh` menjalankan stack rootless sebagai unit transient
-  `systemd --user` `fleet-stack.service` agar tetap hidup setelah terminal
-  ditutup. Unit ini oneshot + `RemainAfterExit=yes`; proses anak dibersihkan
-  oleh `scripts/stop-stack.sh`. Tanpa `systemd --user`, script fallback ke
-  `nohup` + pidfile di `.local/run/`.
-- Startup Grafana di VM/WSL/laptop lambat bisa memakan **60–180 detik** untuk
-  inisialisasi database/plugin; script menunggu health check sebelum selesai.
-- Pada mode user-systemd, timer tetap bergantung pada sesi user. Bila harus
-  terus berjalan setelah logout, aktifkan lingering secara sadar:
-  `sudo loginctl enable-linger "$USER"` (membutuhkan hak administrator).
-- Menghentikan stack: `scripts/stop-stack.sh` (Docker Compose dan/atau proses
-  lokal; Node Exporter milik systemd tidak ikut dimatikan).
+- The three nodes (`fleet-web-01`, `fleet-db-01`, `fleet-bastion-01`) are
+  logical processes on the same host (`ansible_connection=local`), using ports
+  `9100–9102` and `state/<node>/` directories. They share the host's Linux
+  kernel and account; checks that depend on services/kernel describe that host,
+  not three separate operating systems. Use VM mode for real isolation.
+- `scripts/start-stack.sh` runs the rootless stack as a transient
+  `systemd --user` unit, `fleet-stack.service`, so it stays running after the
+  terminal closes. This is a oneshot unit with `RemainAfterExit=yes`; child
+  processes are cleaned up by `scripts/stop-stack.sh`. Without `systemd --user`,
+  the script falls back to `nohup` and a pidfile in `.local/run/`.
+- Grafana startup on a slow VM/WSL/laptop can take **60–180 seconds** to
+  initialize its database/plugins; the script waits for the health check.
+- In user-systemd mode, timers still depend on the user session. To keep them
+  running after logout, explicitly enable lingering:
+  `sudo loginctl enable-linger "$USER"` (requires administrator privileges).
+- Stop the stack with `scripts/stop-stack.sh` (Docker Compose and/or local
+  processes; systemd-managed Node Exporter instances are not stopped).
 
 ## WSL2 (Windows Subsystem for Linux)
 
-WSL2 menjalankan distro Linux penuh di atas kernel WSL; project ini berjalan
-di dalam distro tersebut dengan langkah yang sama seperti Linux native, asalkan
-systemd aktif dan repo tidak berada di `/mnt/c`.
+WSL2 runs a full Linux distribution on the WSL kernel; this project runs inside
+that distribution using the same steps as native Linux, provided systemd is
+enabled and the repository is not in `/mnt/c`.
 
-### 1. Siapkan WSL2 dan pindahkan repo ke filesystem Linux
+### 1. Set up WSL2 and move the repository to the Linux filesystem
 
-Dari Windows PowerShell (jika belum ada distro):
+From Windows PowerShell (if you do not already have a distribution):
 
 ```powershell
 wsl --install -d Ubuntu
 ```
 
-Di dalam terminal Ubuntu/WSL:
+In the Ubuntu/WSL terminal:
 
 ```bash
 cd ~
@@ -199,49 +212,49 @@ git clone <url-repo> ~/fleet-compliance
 cd ~/fleet-compliance
 ```
 
-Jika repo sebelumnya di `/mnt/c/...`, clone ulang atau salin ke `~/` agar
-berada di ext4 WSL, bukan DrvFs.
+If the repository was previously in `/mnt/c/...`, clone it again or copy it to
+`~/` so it resides on WSL's ext4 filesystem rather than DrvFs.
 
-### 2. Aktifkan systemd dan linger
+### 2. Enable systemd and lingering
 
 ```bash
 scripts/setup-wsl.sh
 sudo scripts/setup-wsl.sh --apply
 ```
 
-`--apply` membuat backup `/etc/wsl.conf.fleet-bak`, menulis `[boot] systemd=true`
-(tanpa menghapus section lain), dan mencoba `loginctl enable-linger` untuk user
-Anda. Setelah itu **dari Windows** jalankan:
+`--apply` creates a backup at `/etc/wsl.conf.fleet-bak`, writes
+`[boot] systemd=true` (without removing other sections), and attempts to run
+`loginctl enable-linger` for your user. Then, **from Windows**, run:
 
 ```powershell
 wsl --shutdown
 ```
 
-Buka lagi terminal WSL, lalu verifikasi dari repo:
+Reopen the WSL terminal, then verify from the repository:
 
 ```bash
 cd ~/fleet-compliance
-scripts/setup-wsl.sh   # harus melaporkan "WSL siap untuk mode lokal/rootless"
+scripts/setup-wsl.sh   # should report that WSL is ready for local/rootless mode
 ```
 
-Jika systemd belum mau aktif, periksa `/etc/wsl.conf` manual:
+If systemd still does not start, check `/etc/wsl.conf` manually:
 
 ```ini
 [boot]
 systemd=true
 ```
 
-...lalu `wsl --shutdown` lagi. Pada WSL dengan systemd aktif, `systemctl --user`
-dan timer `fleet-compliance-*` dapat berjalan. Linger menjaga user manager/timer
-tetap hidup setelah terminal terakhir ditutup (selama distro WSL belum
-di-`wsl --shutdown`).
+...then run `wsl --shutdown` again. With systemd enabled in WSL, `systemctl --user`
+and `fleet-compliance-*` timers can run. Lingering keeps the user manager/timers
+running after the last terminal closes (until the WSL distribution is shut down
+with `wsl --shutdown`).
 
-### 3. Jalankan stack di WSL
+### 3. Run the stack in WSL
 
 ```bash
 cd ~/fleet-compliance
 scripts/setup-host.sh --install
-cp .env.example .env && chmod 600 .env   # ganti GRAFANA_ADMIN_PASSWORD
+cp .env.example .env && chmod 600 .env   # replace GRAFANA_ADMIN_PASSWORD
 
 scripts/install-local-stack.sh
 
@@ -252,77 +265,76 @@ cd ..
 scripts/start-stack.sh
 ```
 
-Akses dari browser Windows memakai alamat yang sama karena WSL2 meneruskan
-localhost secara default (`localhostForwarding=true`):
+Access the same addresses from a Windows browser because WSL2 forwards
+localhost by default (`localhostForwarding=true`):
 
 - Grafana: <http://localhost:3000>
 - Prometheus: <http://localhost:9090>
 - Alertmanager: <http://localhost:9093>
 
-Jika browser Windows tidak bisa membuka `localhost`, jalankan `curl` di dalam
-WSL untuk memastikan stack sehat, lalu periksa pengaturan `localhostForwarding`
-pada `%UserProfile%\.wslconfig`. Jangan mengubah service menjadi bind ke
-`0.0.0.0` tanpa aturan firewall yang jelas. Jika memakai Docker Desktop untuk
-WSL dan mode Compose bermasalah dengan `host network`, paksa mode rootless:
+If a Windows browser cannot open `localhost`, run `curl` inside WSL to confirm
+the stack is healthy, then check the `localhostForwarding` setting in
+`%UserProfile%\.wslconfig`. Do not change services to bind to `0.0.0.0` without
+clear firewall rules. If using Docker Desktop for WSL and Compose mode has
+problems with `host network`, force rootless mode:
 
 ```bash
 FLEET_STACK_MODE=local scripts/start-stack.sh
 FLEET_STACK_MODE=local scripts/stop-stack.sh
 ```
 
-### 4. Perilaku khusus WSL
+### 4. WSL-specific behavior
 
-- **`wsl --shutdown` menghentikan seluruh proses WSL**, termasuk stack dan
-  timer user. Data tetap ada di `.local/run/data/`; setelah WSL dibuka lagi,
-  timer berjalan kembali (jika linger aktif) dan jalankan
-  `scripts/start-stack.sh` untuk menyalakan stack.
-- Stack rootless memakai `systemd --user` di WSL. Tanpa systemd (WSL lama atau
-  `[boot] systemd=true` belum aktif), timer dan scope `--user` tidak berjalan;
-  selesaikan langkah `setup-wsl.sh --apply` lebih dulu.
-- **Check compliance menilai lingkungan Linux di dalam WSL**, bukan Windows.
-  Windows Firewall/Defender adalah boundary host sebenarnya; `ufw` dan `auditd`
-  di WSL hanya mengatur/audit namespace Linux di dalam WSL. Kernel WSL dikelola
-  Microsoft dan tidak semua fitur keamanan kernel identik dengan VM Linux penuh.
-- **SSH server di WSL**: check `ssh_root_login`/`ssh_password_auth` membaca
-  konfigurasi `/etc/ssh/sshd_config` + drop-in di WSL. Jika ingin SSH dari
-  Windows/LAN ke WSL, aktifkan `sshd` dan siapkan port forwarding Windows
-  (misal `netsh interface portproxy`); jangan buka firewall Windows secara
-  sembarangan.
-- **Hardening `/tmp`, `/var/tmp`, `/dev/shm` di WSL**: WSL memproses
-  `/etc/fstab` saat boot (default `[automount] mountFsTab=true`). Setelah
-  menambah entri fstab, jalankan `wsl --shutdown` lalu buka lagi; verifikasi
-  dengan `findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm`.
-- Untuk fleet compliance produksi dengan jaminan isolasi kernel/firewall/audit,
-  gunakan mode **VM**, bukan WSL atau simulasi tiga proses lokal.
+- **`wsl --shutdown` stops all WSL processes**, including the stack and user
+  timers. Data remains in `.local/run/data/`; after reopening WSL, timers resume
+  (if lingering is enabled). Run `scripts/start-stack.sh` to start the stack.
+- The rootless stack uses `systemd --user` in WSL. Without systemd (older WSL
+  or `[boot] systemd=true` not enabled), timers and the `--user` scope will not
+  work; complete the `setup-wsl.sh --apply` step first.
+- **Compliance checks assess the Linux environment inside WSL**, not Windows.
+  Windows Firewall/Defender is the actual host boundary; `ufw` and `auditd` in
+  WSL only manage/audit the Linux namespace inside WSL. The WSL kernel is
+  managed by Microsoft, and not all kernel security features are identical to
+  those of a full Linux VM.
+- **SSH server in WSL**: the `ssh_root_login`/`ssh_password_auth` checks read
+  `/etc/ssh/sshd_config` and drop-ins in WSL. To SSH from Windows/LAN into WSL,
+  enable `sshd` and configure Windows port forwarding (for example,
+  `netsh interface portproxy`); do not open the Windows firewall indiscriminately.
+- **Hardening `/tmp`, `/var/tmp`, `/dev/shm` in WSL**: WSL processes
+  `/etc/fstab` at boot (default `[automount] mountFsTab=true`). After adding an
+  fstab entry, run `wsl --shutdown` and reopen WSL; verify with
+  `findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm`.
+- For production fleet compliance with kernel/firewall/audit isolation
+  guarantees, use **VM** mode rather than WSL or the three-process local simulation.
 
-## Deploy ke VM (mode SSH, system scope)
+## Deploy to VMs (SSH mode, system scope)
 
-Controller dapat berupa Linux native, VM lain, atau WSL2 yang bisa menjangkau
-IP VM. Semua langkah dijalankan dari root repo.
+The controller can be native Linux, another VM, or WSL2 with access to the VM
+IPs. Run all steps from the repository root.
 
-1. Siapkan tiga VM Ubuntu/Debian dan akun SSH khusus (misal `ansible`) dengan
-   sudo NOPASSWD untuk deploy. Batasi firewall VM agar port `9100` hanya
-   menerima koneksi dari IP controller/Prometheus.
-2. Buat kunci SSH dedicated (tidak pernah di-commit) dan salin ke tiap VM:
+1. Prepare three Ubuntu/Debian VMs and a dedicated SSH account (for example,
+   `ansible`) with NOPASSWD sudo for deployment. Restrict the VM firewall so
+   port `9100` only accepts connections from the controller/Prometheus IP.
+2. Create a dedicated SSH key (never commit it) and copy it to each VM:
 
    ```bash
    ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_fleet
    ssh-copy-id -i ~/.ssh/id_ed25519_fleet.pub ansible@<ip-vm>
    ```
 
-3. Ganti alamat dokumentasi di `ansible/inventory/hosts.ssh.ini`; sesuaikan
-   `ansible_host`, `ansible_user`, key, dan source IP yang diizinkan. Jangan
-   commit alamat sensitif atau private key.
-4. Jalankan preflight (cek kunci, inventory, syntax playbook, SSH, dan sudo):
+3. Replace the documentation addresses in `ansible/inventory/hosts.ssh.ini`;
+   adjust `ansible_host`, `ansible_user`, the key, and allowed source IPs. Do
+   not commit sensitive addresses or private keys.
+4. Run preflight (check the key, inventory, playbook syntax, SSH, and sudo):
 
    ```bash
    scripts/prepare-ssh-deploy.sh
    ```
 
-   `--syntax-only` hanya memvalidasi tanpa koneksi. Alamat contoh
-   `192.168.56.10x` dianggap placeholder sehingga cek koneksi dilewati sampai
-   diganti IP VM nyata.
-5. Deploy sebagai service systemd sistem:
+   `--syntax-only` validates without connecting. The example address
+   `192.168.56.10x` is treated as a placeholder, so the connection check is
+   skipped until it is replaced with a real VM IP.
+5. Deploy as system-level systemd services:
 
    ```bash
    cd ansible
@@ -331,103 +343,103 @@ IP VM. Semua langkah dijalankan dari root repo.
      -e node_exporter_systemd_scope=system
    ```
 
-   Pada mode ini Node Exporter berjalan sebagai akun `node_exporter`, sedangkan
-   checker berjalan sebagai root dengan `ProtectSystem=strict` (hanya boleh
-   menulis direktori textfile) karena check seperti `sshd -T` dan `ufw status`
-   membutuhkan hak baca sistem. File metrics ditulis `0644` agar tetap terbaca
-   Node Exporter. Role juga membuat user sistem `node_exporter` dan unit
-   `/etc/systemd/system/`.
-6. Ubah target pada `docker-compose/config/prometheus/prometheus.yml` menjadi
-   IP VM aktual (port 9100, sesuaikan label `node`/`role`), lalu jalankan stack
-   di controller. Jangan biarkan port exporter terbuka ke seluruh jaringan.
-7. Bila controller berada di WSL, pastikan VM dapat dijangkau dari WSL
-   (misal `ping <ip-vm>`); pada Windows 11 dengan mode NAT WSL2, akses ke LAN
-   umumnya lewat alamat IP Windows/NAT, sedangkan `networkingMode=mirrored`
-   di `.wslconfig` membuat WSL berbagi antarmuka jaringan Windows. Firewall
-   Windows juga harus mengizinkan lalu lintas tersebut bila diperlukan.
+   In this mode, Node Exporter runs as the `node_exporter` account, while the
+   checker runs as root with `ProtectSystem=strict` (it may only write to the
+   textfile directory) because checks such as `sshd -T` and `ufw status` need
+   system read access. Metrics files are written as `0644` so Node Exporter can
+   read them. The role also creates the `node_exporter` system user and a unit
+   in `/etc/systemd/system/`.
+6. Change the targets in `docker-compose/config/prometheus/prometheus.yml` to
+   the actual VM IPs (port 9100; adjust the `node`/`role` labels), then run the
+   stack on the controller. Do not expose the exporter port to the entire network.
+7. If the controller is in WSL, ensure the VMs are reachable from WSL (for
+   example, `ping <ip-vm>`). On Windows 11 with WSL2 NAT mode, LAN access
+   generally goes through the Windows/NAT IP, while `networkingMode=mirrored`
+   in `.wslconfig` lets WSL share the Windows network interfaces. The Windows
+   firewall must also allow this traffic if needed.
 
-VM dibuat manual agar project tidak melakukan perubahan hypervisor atau
-konfigurasi firewall host tanpa persetujuan. Alamat pada `hosts.ssh.ini` adalah
-contoh dokumentasi, bukan VM yang sudah dibuat.
+Create VMs manually so the project does not modify the hypervisor or host
+firewall configuration without approval. Addresses in `hosts.ssh.ini` are
+documentation examples, not already-provisioned VMs.
 
-## Menjalankan stack observability
+## Running the observability stack
 
 `scripts/start-stack.sh` memilih backend:
 
-- `FLEET_STACK_MODE=auto` (default): Docker Compose bila `docker compose`
-  tersedia; jika tidak, rootless lokal.
-- `FLEET_STACK_MODE=local`: paksa rootless lokal (disarankan di WSL tanpa
-  Docker Engine native atau bila Docker Desktop mengganggu `host network`).
-- `FLEET_STACK_MODE=docker`: paksa Docker Compose; gagal jika Docker tidak ada.
+- `FLEET_STACK_MODE=auto` (default): use Docker Compose if `docker compose`
+  is available; otherwise use local rootless mode.
+- `FLEET_STACK_MODE=local`: force local rootless mode (recommended on WSL
+  without native Docker Engine or when Docker Desktop interferes with `host network`).
+- `FLEET_STACK_MODE=docker`: force Docker Compose; fails if Docker is unavailable.
 
 Mode rootless:
 
-- Menyalakan Prometheus (`:9090`), Alertmanager (`:9093`), Grafana (`:3000`),
-  tiga Node Exporter (`:9100–:9102` bila belum jalan), dan webhook sink lokal
-  (`:9095`) di dalam loopback.
-- Memakai unit user `fleet-stack.service` bila `systemd --user` tersedia;
-  fallback `nohup` + pidfile di `.local/run/` jika tidak.
-- Log proses: `.local/run/logs/`; log unit: `journalctl --user -u fleet-stack.service`.
-- Data runtime: `.local/run/data/` (TSDB Prometheus, state Alertmanager, DB
-  Grafana). Jangan hapus direktori ini kecuali memang boleh dibuang.
-- Health: `curl -fsS http://127.0.0.1:9090/-/healthy`,
+- Starts Prometheus (`:9090`), Alertmanager (`:9093`), Grafana (`:3000`),
+  three Node Exporters (`:9100–:9102` if not already running), and a local
+  webhook sink (`:9095`) on loopback.
+- Uses the `fleet-stack.service` user unit when `systemd --user` is available;
+  otherwise falls back to `nohup` and a pidfile in `.local/run/`.
+- Process logs: `.local/run/logs/`; unit logs: `journalctl --user -u fleet-stack.service`.
+- Runtime data: `.local/run/data/` (Prometheus TSDB, Alertmanager state, and
+  Grafana database). Do not remove this directory unless you intend to delete its data.
+- Health checks: `curl -fsS http://127.0.0.1:9090/-/healthy`,
   `curl -fsS http://127.0.0.1:9093/-/healthy`,
   `curl -fsS http://127.0.0.1:3000/api/health`.
-- Menghentikan: `scripts/stop-stack.sh`.
+- Stop with `scripts/stop-stack.sh`.
 
-Mode Docker Compose memakai `docker-compose/docker-compose.yml` dengan
-`network_mode: host` (Linux) dan bind ke loopback; port mapping container tidak
-disediakan untuk macOS/Windows karena project menargetkan Linux/WSL2. Data
-Compose disimpan di volume Docker (`prometheus-data`, `alertmanager-data`,
+Docker Compose mode uses `docker-compose/docker-compose.yml` with
+`network_mode: host` (Linux) and binds to loopback; container port mappings are
+not provided for macOS/Windows because the project targets Linux/WSL2. Compose
+data is stored in Docker volumes (`prometheus-data`, `alertmanager-data`,
 `grafana-data`).
 
-`.env` wajib diisi dan di-`chmod 600`; jangan commit. Tanpa
-`ALERTMANAGER_WEBHOOK_URL`, mode rootless mengarahkan webhook ke sink lokal
-`http://127.0.0.1:9095/` agar pengiriman notifikasi tetap bisa dibuktikan; setiap
-payload dicatat di `.local/run/notifications.log`.
+Populate `.env` and set its permissions to `chmod 600`; do not commit it.
+Without `ALERTMANAGER_WEBHOOK_URL`, rootless mode routes webhooks to the local
+sink at `http://127.0.0.1:9095/` so notification delivery can still be
+demonstrated; each payload is logged in `.local/run/notifications.log`.
 
-## Compliance & drift
+## Compliance and drift
 
-Checker memeriksa 12 ID unik di `compliance-checker/checks.yaml`; hasil
-`compliance_check`, `compliance_score`, timestamp, dan `config_drift` ditulis
-atomik untuk Node Exporter. Bila command/file tidak bisa diverifikasi,
-perilakunya fail-closed. Baseline paket, service, sysctl, dan hash file ada di
-`compliance-checker/baselines/`.
+The checker runs 12 unique checks defined in `compliance-checker/checks.yaml`;
+`compliance_check`, `compliance_score`, timestamp, and `config_drift` results
+are written atomically for Node Exporter. If a command/file cannot be verified,
+the checker fails closed. Package, service, sysctl, and file-hash baselines are
+in `compliance-checker/baselines/`.
 
-12 check tersebut: `ssh_root_login`, `ssh_password_auth`, `firewall_active`,
+The 12 checks are: `ssh_root_login`, `ssh_password_auth`, `firewall_active`,
 `fail2ban_running`, `unattended_upgrades`, `kernel_aslr`,
 `no_pending_security_updates`, `uid0_only_root`, `password_max_days`,
-`auditd_running`, `shadow_perm`, dan `tmp_hardened`.
+`auditd_running`, `shadow_perm`, and `tmp_hardened`.
 
-Check `no_pending_security_updates` memakai simulasi upgrade OS sebagai sinyal
-konservatif; ia **bukan** pemindai CVE dengan database advisory. Untuk bukti
-CVE kritis, jalankan Trivy/debsecan terpisah pada node dan integrasikan hasil
-tersebut sebelum memakai skor ini sebagai kontrol produksi.
+The `no_pending_security_updates` check uses an OS upgrade simulation as a
+conservative signal; it is **not** a CVE scanner backed by an advisory
+database. For critical CVE evidence, run Trivy/debsecan separately on the nodes
+and integrate those results before using this score as a production control.
 
-Jalankan aman tanpa menulis ke collector:
+Run safely without writing to the collector:
 
 ```bash
 python3 compliance-checker/main.py --node fleet-web-01 --dry-run
 scripts/demo-drift.sh
 ```
 
-Skrip drift memakai baseline sementara yang sengaja meminta paket fiktif; ia
-tidak mengubah setting host.
+The drift script uses a temporary baseline that intentionally requests a
+fictional package; it does not change host settings.
 
-### Contoh menyiapkan host agar 12/12 (Ubuntu/Debian/Mint/WSL)
+### Example: configure a host to pass 12/12 checks (Ubuntu/Debian/Mint/WSL)
 
-Check di atas menilai **host Linux tempat checker berjalan**. Di VM, jalankan
-langkah yang sesuai di tiap VM; di WSL, jalankan di dalam distro WSL. Contoh
-remediasi konservatif (pahami risikonya, sesuaikan kebijakan, dan jangan
-menyalin mentah ke produksi tanpa review; pastikan Anda punya akses SSH key
-sebelum mematikan login password):
+The checks above assess the **Linux host where the checker runs**. On VMs, run
+the applicable steps on each VM; on WSL, run them inside the WSL distribution.
+The following is a conservative remediation example (understand the risks,
+adapt it to your policy, and do not copy it to production without review; ensure
+you have SSH key access before disabling password login):
 
 ```bash
 sudo apt-get update
 sudo apt-get -y upgrade
 sudo apt-get install -y openssh-server fail2ban auditd unattended-upgrades ufw
 
-# SSH: key-only, root login off (drop-in dibaca sebelum sshd_config)
+# SSH: key-only, root login disabled (drop-in is read before sshd_config)
 sudo tee /etc/ssh/sshd_config.d/99-fleet-compliance.conf >/dev/null <<'EOF'
 PermitRootLogin no
 PasswordAuthentication no
@@ -455,7 +467,7 @@ sudo systemctl enable --now unattended-upgrades
 sudo sed -ri 's/^PASS_MAX_DAYS[[:space:]]+.*/PASS_MAX_DAYS\t90/' /etc/login.defs
 sudo chage -M 90 "$USER"
 
-# Firewall: default deny incoming; izinkan SSH hanya dari LAN Anda
+# Firewall: deny incoming by default; allow SSH only from your LAN
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
 sudo ufw allow from <CIDR-LAN-ANDA> to any port 22 proto tcp
@@ -473,60 +485,59 @@ sudo mount --bind /var/tmp /var/tmp && sudo mount -o remount,bind,nosuid,nodev,n
 sudo mount -o remount,noexec,nosuid,nodev /dev/shm
 ```
 
-- Di **VM**, reboot node atau verifikasi ulang service/mount.
-- Di **WSL**, jalankan `wsl --shutdown` dari Windows lalu buka lagi setelah
-  mengubah `/etc/fstab`; pastikan `findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm`
-  menunjukkan `noexec,nosuid,nodev`.
-- Efek samping `noexec` di `/tmp`: aplikasi yang mengeksekusi file langsung
-  dari `/tmp` bisa gagal. Itu memang konsekuensi hardening yang diperiksa.
-- `ufw` di WSL tidak menggantikan Windows Firewall; di VM pastikan aturan SSH
-  dan port 9100 sesuai topologi sebelum mengaktifkan firewall.
-- Jika baseline role di `compliance-checker/baselines/` berbeda (misal WSL
-  tidak memasang paket tertentu), sesuaikan baseline untuk kebutuhan demo;
-  jangan memalsukan check fail-closed hanya agar skor terlihat hijau.
+- On **VMs**, reboot the node or verify the services/mounts again.
+- On **WSL**, run `wsl --shutdown` from Windows and reopen WSL after changing
+  `/etc/fstab`; ensure `findmnt -no TARGET,OPTIONS /tmp /var/tmp /dev/shm`
+  shows `noexec,nosuid,nodev`.
+- Side effect of `noexec` on `/tmp`: applications that execute files directly
+  from `/tmp` may fail. This is an intentional consequence of the hardening being checked.
+- `ufw` in WSL does not replace Windows Firewall; on VMs, verify SSH and port
+  9100 rules match your topology before enabling the firewall.
+- If role baselines in `compliance-checker/baselines/` differ (for example,
+  WSL does not install a particular package), adjust the baselines for the
+  demo; do not falsify fail-closed checks just to make the score look green.
 
-Untuk alert drift nyata, jalankan checker timer dan stack observability, lalu
-lakukan perubahan terkontrol di VM lab dan pulihkan baseline setelah bukti
-diambil.
+For a real drift alert, run the checker timer and observability stack, then make
+a controlled change in a lab VM and restore the baseline after collecting evidence.
 
-## Alert dan webhook opsional
+## Alerts and optional webhook
 
-Rules: compliance score <70% selama 5 menit, target node down 1 menit,
-`ssh_root_login` gagal, config drift selama 10 menit, dan checker stale.
-Alertmanager menampilkan alert lokal. Untuk notifikasi keluar, atur
-`ALERTMANAGER_WEBHOOK_URL` di `.env` ke endpoint webhook HTTP(S) yang Anda
-kendalikan; `scripts/start-stack.sh` merender konfigurasi ke `.local/` dengan
-mode 0600. Tanpa URL, tidak ada notifikasi eksternal. Pada mode rootless, bila
-URL eksternal kosong, runner mengarahkan webhook ke sink lokal
-`http://127.0.0.1:9095/` (`scripts/notify-sink.py`) agar pengiriman notifikasi
-tetap dapat dibuktikan; setiap payload dicatat di
-`.local/run/notifications.log`. Jangan masukkan URL rahasia ke file yang
-di-commit.
+Rules cover a compliance score below 70% for 5 minutes, a node target down for
+1 minute, a failing `ssh_root_login` check, config drift for 10 minutes, and a
+stale checker. Alertmanager displays local alerts. For outbound notifications,
+set `ALERTMANAGER_WEBHOOK_URL` in `.env` to an HTTP(S) webhook endpoint you
+control; `scripts/start-stack.sh` renders the configuration into `.local/` with
+permissions `0600`. Without a URL, no external notifications are sent. In
+rootless mode, if the external URL is empty, the runner routes webhooks to the
+local sink at `http://127.0.0.1:9095/` (`scripts/notify-sink.py`) so
+notification delivery can still be demonstrated; each payload is logged in
+`.local/run/notifications.log`. Do not put secret URLs in committed files.
 
-## Laporan mingguan
+## Weekly reports
 
 ```bash
 python3 scripts/weekly-report.py
 # output: reports/weekly-YYYY-MM-DD.html
 ```
 
-Script mengambil `compliance_score` dan check gagal dari Prometheus API tujuh
-hari terakhir. Pasang `scripts/systemd/fleet-weekly-report.{service,timer}` ke
-`~/.config/systemd/user/`, sesuaikan path `%h/fleet-compliance` jika clone
-berada di lokasi berbeda, lalu jalankan:
+The script retrieves `compliance_score` and failed checks from the Prometheus
+API for the previous seven days. Install
+`scripts/systemd/fleet-weekly-report.{service,timer}` in
+`~/.config/systemd/user/`, adjust the `%h/fleet-compliance` path if the
+repository was cloned elsewhere, then run:
 
 ```bash
 systemctl --user daemon-reload
 systemctl --user enable --now fleet-weekly-report.timer
 ```
 
-Di WSL/Linux yang memakai sesi user ephemeral, aktifkan linger
-(`sudo loginctl enable-linger "$USER"`) agar timer tetap hidup setelah logout;
-di WSL timer hanya hidup selama distro WSL berjalan (bukan setelah
-`wsl --shutdown` sampai distro dibuka kembali). Jika laporan dibuat di luar
-checkout, ubah `--output` agar file tidak masuk Git.
+On WSL/Linux with ephemeral user sessions, enable lingering
+(`sudo loginctl enable-linger "$USER"`) to keep the timer running after logout.
+In WSL, the timer runs only while the distribution is running (not after
+`wsl --shutdown`, until the distribution is reopened). If the report is
+generated outside the checkout, change `--output` so the file is not added to Git.
 
-## Validasi dan troubleshooting
+## Validation and troubleshooting
 
 ```bash
 scripts/setup-host.sh
@@ -539,29 +550,29 @@ python3 scripts/render-alertmanager-config.py
 .local/bin/amtool check-config .local/alertmanager.yml
 ```
 
-Catatan: `promtool` v3.17 tidak lagi mengenal flag `--rule-files`; rule
-dimuat dari `rule_files` di dalam file config tersebut. `promtool check rules`
-tetap dipakai untuk memvalidasi file rules secara terpisah.
+Note: `promtool` v3.17 no longer recognizes the `--rule-files` flag; rules are
+loaded from `rule_files` in the configuration file. `promtool check rules` is
+still used to validate the rules file separately.
 
-Masalah umum:
+Common issues:
 
-| Gejala | Penyebab / solusi |
+| Symptom | Cause / solution |
 |---|---|
-| WSL: `System has not been booted with systemd as init system` | Aktifkan `[boot] systemd=true` via `sudo scripts/setup-wsl.sh --apply`, lalu `wsl --shutdown` dari Windows dan buka WSL lagi |
-| WSL: permission/symlink gagal atau sangat lambat | Repo berada di `/mnt/c`; pindahkan ke `~/fleet-compliance` (ext4) |
-| Browser Windows tidak bisa buka `localhost:3000` | Pastikan stack sehat via `curl` di WSL; cek `localhostForwarding` di `%UserProfile%\.wslconfig`; coba mode mirrored networking atau akses dari dalam WSL |
-| `scripts/start-stack.sh` di WSL memilih Docker Desktop lalu bermasalah | `FLEET_STACK_MODE=local scripts/start-stack.sh` (dan hentikan dengan env yang sama) |
-| Grafana belum `200` setelah start | WSL/VM lambat bisa butuh 60–180 detik inisialisasi DB/plugin; script menunggu sampai 240 detik. Cek `.local/run/logs/grafana.log` |
-| Stack mati setelah terminal ditutup | Pastikan `systemd --user` aktif dan `scripts/start-stack.sh` memakai unit `fleet-stack.service`; aktifkan linger bila perlu |
-| Timer tidak berjalan setelah logout / `wsl --shutdown` | `sudo loginctl enable-linger "$USER"`; di WSL timer hanya hidup saat distro berjalan, jalankan lagi `scripts/start-stack.sh` setelah WSL dibuka |
-| Checker stale / metrics tidak muncul | Cek `systemctl --user list-timers`, jalankan `systemctl --user start fleet-compliance-<node>.service`, pastikan `state/<node>/textfile/compliance.prom` ada dan mode `0644` |
-| VM: `Permission denied (publickey)` | Jalankan `scripts/prepare-ssh-deploy.sh`; cek `ansible_user`, path key `~/.ssh/id_ed25519_fleet`, dan `known_hosts` (host_key_checking=True) |
-| VM: sudo gagal saat deploy | Akun SSH butuh sudo NOPASSWD untuk mode system scope; jangan pakai password interaktif |
-| Script di `/tmp` gagal dieksekusi | Hardening `noexec` di `/tmp` memang disengaja; jalankan script dari repo/home |
-| Port sudah dipakai proses lain | Cek `ss -tlnp` untuk 3000/9090/9093/9095/9100–9102; hentikan stack lama dengan `scripts/stop-stack.sh` |
+| WSL: `System has not been booted with systemd as init system` | Enable `[boot] systemd=true` with `sudo scripts/setup-wsl.sh --apply`, then run `wsl --shutdown` from Windows and reopen WSL |
+| WSL: permissions/symlinks fail or operations are very slow | The repository is in `/mnt/c`; move it to `~/fleet-compliance` (ext4) |
+| Windows browser cannot open `localhost:3000` | Confirm the stack is healthy with `curl` in WSL; check `localhostForwarding` in `%UserProfile%\.wslconfig`; try mirrored networking or access it from inside WSL |
+| `scripts/start-stack.sh` selects Docker Desktop in WSL and then has problems | Run `FLEET_STACK_MODE=local scripts/start-stack.sh` (and stop it with the same environment setting) |
+| Grafana does not return `200` after startup | A slow WSL/VM may need 60–180 seconds to initialize the DB/plugins; the script waits up to 240 seconds. Check `.local/run/logs/grafana.log` |
+| Stack stops after the terminal closes | Ensure `systemd --user` is active and `scripts/start-stack.sh` uses the `fleet-stack.service` unit; enable lingering if needed |
+| Timer does not run after logout / `wsl --shutdown` | Run `sudo loginctl enable-linger "$USER"`; in WSL, timers only run while the distribution is running. Run `scripts/start-stack.sh` again after reopening WSL |
+| Checker is stale / metrics are missing | Check `systemctl --user list-timers`, run `systemctl --user start fleet-compliance-<node>.service`, and ensure `state/<node>/textfile/compliance.prom` exists with mode `0644` |
+| VM: `Permission denied (publickey)` | Run `scripts/prepare-ssh-deploy.sh`; check `ansible_user`, key path `~/.ssh/id_ed25519_fleet`, and `known_hosts` (`host_key_checking=True`) |
+| VM: sudo fails during deployment | The SSH account needs NOPASSWD sudo for system scope; do not use interactive passwords |
+| Script in `/tmp` fails to execute | `noexec` hardening on `/tmp` is intentional; run the script from the repository/home directory |
+| Port is already in use | Check `ss -tlnp` for 3000/9090/9093/9095/9100–9102; stop the old stack with `scripts/stop-stack.sh` |
 
-Panduan operasi, penambahan node, rollback, dan batasan demo ada di
-[docs/runbook.md](docs/runbook.md). Periksa `journalctl --user` untuk mode
-simulasi/rootless, `journalctl --user -u fleet-stack.service` untuk stack
-lokal, dan `journalctl -u fleet-compliance-<node>.service` untuk system scope
-VM.
+Operational guidance, adding nodes, rollback, and demo limitations are in
+[docs/runbook.md](docs/runbook.md). Check `journalctl --user` for
+simulation/rootless mode, `journalctl --user -u fleet-stack.service` for the
+local stack, and `journalctl -u fleet-compliance-<node>.service` for VM system
+scope.
