@@ -1,7 +1,7 @@
 ---
 compliance_interval: 5min
 compliance_systemd_scope: "{{ node_exporter_systemd_scope | default('user') }}"
-# Baseline harus PER NODE. Di mode rootless semua node berbagi compliance_dir,
-# jadi nama file tunggal "baseline.yml" akan saling menimpa antar node.
+# Each node must have its OWN baseline. In rootless mode all nodes share
+# compliance_dir, so a single "baseline.yml" would overwrite other nodes' files.
 compliance_baseline_dir: "{{ compliance_dir }}/baselines"
 compliance_baseline_path: "{{ compliance_baseline_dir }}/{{ inventory_hostname }}.yml"

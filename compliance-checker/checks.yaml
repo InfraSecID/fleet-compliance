@@ -1,24 +1,24 @@
 # =============================================================================
-# Definisi compliance checks -- CIS Benchmark subset (12 item)
+# Compliance check definitions -- CIS Benchmark subset (12 items)
 # =============================================================================
-# Setiap check:
-#   id          : unik, dipakai sebagai label metric
+# Each check:
+#   id          : unique, used as a metric label
 #   type        : shell | file_mode | sysctl | uid0 | regex_file
-#   severity    : critical/high/medium/low  (dipakai utk alert routing)
-#   on_missing  : perilaku bila command/file tidak tersedia.
-#                 Default "fail" (fail-closed): tak bisa verifikasi = anggap
-#                 tidak patuh. Lebih aman daripada "pass" yang menutupi
-#                 ketiadaan tool keamanan.
-#   timeout     : detik -- check macet dianggap gagal, timer tidak menggantung
+#   severity    : critical/high/medium/low  (used for alert routing)
+#   on_missing  : behavior when a command/file is unavailable.
+#                 Default "fail" (fail-closed): cannot verify = considered
+#                 non-compliant. Safer than "pass", which hides missing
+#                 security tools.
+#   timeout     : seconds -- a hung check fails; the timer does not hang
 #
-# Catatan portabilitas: command memakai deteksi tool (systemctl/service,
-# ufw/nft/iptables, dpkg/rpm) supaya jalan di Debian/Ubuntu/Mint/Fedora/Arch.
+# Portability note: commands detect available tools (systemctl/service,
+# ufw/nft/iptables, dpkg/rpm) to work on Debian/Ubuntu/Mint/Fedora/Arch.
 # =============================================================================
 
 checks:
-  # --- 1. SSH root login harus disabled ------------------------------------
+  # --- 1. SSH root login must be disabled ----------------------------------
   - id: ssh_root_login
-    description: PermitRootLogin harus no
+    description: PermitRootLogin must be no
     severity: critical
     type: shell
     timeout: 10
@@ -28,9 +28,9 @@ checks:
         if [ -n "$val" ]; then
           echo "$val"
         else
-          # Non-root tidak bisa membaca host key untuk `sshd -T`; parse efektif
-          # dengan urutan Include (drop-in dulu, lalu sshd_config) dan ambil
-          # nilai pertama yang aktif. Default upstream: prohibit-password.
+          # Non-root cannot read the host key for `sshd -T`; parse the effective
+          # configuration in Include order (drop-ins first, then sshd_config)
+          # and use the first active value. Upstream default: prohibit-password.
           { cat /etc/ssh/sshd_config.d/*.conf 2>/dev/null; cat /etc/ssh/sshd_config 2>/dev/null; } \
             | awk 'BEGIN{v="prohibit-password"} {sub(/^[[:space:]]+/,"")} /^#/ || NF==0 {next} tolower($1)=="permitrootlogin" {v=tolower($2); exit} END{print v}'
         fi
@@ -41,9 +41,9 @@ checks:
       fi
     expect_equals: "no"
 
-  # --- 2. SSH password auth harus disabled ----------------------------------
+  # --- 2. SSH password auth must be disabled -------------------------------
   - id: ssh_password_auth
-    description: PasswordAuthentication harus no (pakai key-based auth)
+    description: PasswordAuthentication must be no (use key-based auth)
     severity: critical
     type: shell
     timeout: 10
@@ -64,9 +64,9 @@ checks:
       fi
     expect_equals: "no"
 
-  # --- 3. Firewall aktif -----------------------------------------------------
+  # --- 3. Firewall active ----------------------------------------------------
   - id: firewall_active
-    description: Firewall (ufw/nftables/iptables) aktif dengan policy drop
+    description: Firewall (ufw/nftables/iptables) active with drop policy
     severity: critical
     type: shell
     timeout: 15
@@ -77,8 +77,8 @@ checks:
         && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null \
         && grep -q '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw 2>/dev/null \
         && systemctl is-active --quiet ufw 2>/dev/null; then
-        # Fallback non-root: ufw status butuh root; verifikasi konfigurasi
-        # persisten (enabled + default DROP) dan unit firewall aktif.
+        # Non-root fallback: ufw status requires root; verify the persistent
+        # configuration (enabled + default DROP) and active firewall unit.
         echo active-ufw
       elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
         echo active-nft
@@ -91,7 +91,7 @@ checks:
 
   # --- 4. Fail2ban running ---------------------------------------------------
   - id: fail2ban_running
-    description: Fail2ban aktif (anti brute-force SSH)
+    description: Fail2ban active (SSH brute-force protection)
     severity: high
     type: shell
     timeout: 10
@@ -105,9 +105,9 @@ checks:
       fi
     expect_regex: ^active
 
-  # --- 5. Unattended-upgrades aktif -----------------------------------------
+  # --- 5. Unattended-upgrades active ----------------------------------------
   - id: unattended_upgrades
-    description: Automatic security updates aktif
+    description: Automatic security updates active
     severity: high
     type: shell
     timeout: 15
@@ -125,17 +125,17 @@ checks:
       fi
     expect_equals: enabled
 
-  # --- 6. Kernel ASLR penuh --------------------------------------------------
+  # --- 6. Full kernel ASLR ---------------------------------------------------
   - id: kernel_aslr
-    description: kernel.randomize_va_space=2 (ASLR penuh)
+    description: kernel.randomize_va_space=2 (full ASLR)
     severity: high
     type: sysctl
     key: kernel.randomize_va_space
     expect_equals: "2"
 
-  # --- 7. Tidak ada update keamanan tertunda --------------------------------
+  # --- 7. No pending security updates ---------------------------------------
   - id: no_pending_security_updates
-    description: Tidak ada upgrade OS tertunda (proxy konservatif; bukan pemindai CVE)
+    description: No pending OS upgrades (conservative proxy; not a CVE scanner)
     severity: critical
     type: shell
     timeout: 180
@@ -143,7 +143,7 @@ checks:
       if command -v apt-get >/dev/null 2>&1; then
         # apt-get simulation does not modify packages; counting all upgrades is
         # conservative but does not replace a vulnerability-database scan.
-        # Debug::NoLocking menghindari menunggu lock apt milik proses lain.
+        # Debug::NoLocking avoids waiting for an apt lock held by another process.
         apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null | awk '/^[0-9]* upgraded/{print $1; exit}'
       elif command -v dnf >/dev/null 2>&1; then
         dnf -q updateinfo list security 2>/dev/null | grep -c 'CVE-' || echo 0
@@ -154,15 +154,15 @@ checks:
       fi
     expect_equals: "0"
 
-  # --- 8. Hanya root yang UID 0 ---------------------------------------------
+  # --- 8. Only root has UID 0 ------------------------------------------------
   - id: uid0_only_root
-    description: Tidak ada user selain root dengan UID 0
+    description: No user other than root has UID 0
     severity: critical
     type: uid0
 
   # --- 9. Password max days <= 90 -------------------------------------------
   - id: password_max_days
-    description: PASS_MAX_DAYS <= 90 di /etc/login.defs
+    description: PASS_MAX_DAYS <= 90 in /etc/login.defs
     severity: medium
     type: shell
     timeout: 10
@@ -171,7 +171,7 @@ checks:
 
   # --- 10. Auditd running ----------------------------------------------------
   - id: auditd_running
-    description: Audit daemon aktif (audit trail)
+    description: Audit daemon active (audit trail)
     severity: high
     type: shell
     timeout: 10
@@ -185,9 +185,9 @@ checks:
       fi
     expect_regex: ^active
 
-  # --- 11. /etc/shadow permission ketat --------------------------------------
+  # --- 11. Restrictive /etc/shadow permissions ------------------------------
   - id: shadow_perm
-    description: /etc/shadow permission 640 atau lebih ketat
+    description: /etc/shadow permissions are 640 or stricter
     severity: critical
     type: file_mode
     path: /etc/shadow
@@ -195,7 +195,7 @@ checks:
 
   # --- 12. /tmp, /var/tmp, /dev/shm noexec,nosuid,nodev ---------------------
   - id: tmp_hardened
-    description: Mount point tmp punya opsi noexec,nosuid,nodev
+    description: Temporary mount points have noexec,nosuid,nodev options
     severity: medium
     type: shell
     timeout: 10

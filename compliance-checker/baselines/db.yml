@@ -1,5 +1,5 @@
 # Baseline drift: fleet-db-01 (role: db)
-# Lihat catatan mode rootless di web.yml. Di VM nyata tambahkan:
+# See the rootless mode note in web.yml. On real VMs, add:
 #   required_packages: [curl, ufw, fail2ban, openssh-server, acl]
 #   required_services: [ssh, ufw]
 version: 1

@@ -152,7 +152,7 @@ cp .env.example .env
 # Replace GRAFANA_ADMIN_PASSWORD with a strong value; webhook is optional.
 chmod 600 .env
 
-scripts/install-local-stack.sh      # unduh binary ter-pin ke .local/
+scripts/install-local-stack.sh      # download pinned binaries to .local/
 
 cd ansible
 ANSIBLE_CONFIG=ansible.cfg ansible -i inventory/hosts.ini fleet -m ping
@@ -170,7 +170,7 @@ Dashboard: <http://127.0.0.1:3000> (log in with the `.env` credentials).
 Prometheus is at <http://127.0.0.1:9090>; Alertmanager is at
 <http://127.0.0.1:9093>.
 
-Catatan mode lokal:
+Local mode notes:
 
 - The three nodes (`fleet-web-01`, `fleet-db-01`, `fleet-bastion-01`) are
   logical processes on the same host (`ansible_connection=local`), using ports
@@ -372,7 +372,7 @@ documentation examples, not already-provisioned VMs.
   without native Docker Engine or when Docker Desktop interferes with `host network`).
 - `FLEET_STACK_MODE=docker`: force Docker Compose; fails if Docker is unavailable.
 
-Mode rootless:
+Rootless mode:
 
 - Starts Prometheus (`:9090`), Alertmanager (`:9093`), Grafana (`:3000`),
   three Node Exporters (`:9100–:9102` if not already running), and a local

@@ -22,7 +22,7 @@ class AlertmanagerConfigTests(unittest.TestCase):
     def test_disables_webhook_when_url_is_empty(self):
         source = (ROOT / "docker-compose/config/alertmanager/alertmanager.yml").read_text()
         rendered = renderer.render(source, "")
-        self.assertIn("Webhook nonaktif", rendered)
+        self.assertIn("Webhook disabled", rendered)
         self.assertNotIn("webhook_configs:", rendered)
 
     def test_rejects_non_http_or_credential_bearing_url(self):

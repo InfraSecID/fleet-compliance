@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # =============================================================================
-# start-stack.sh -- nyalakan Prometheus + Grafana + Alertmanager.
+# start-stack.sh -- start Prometheus + Grafana + Alertmanager.
 # Otomatis memilih backend:
 #   - Docker Engine + Compose v2 -> docker compose (mode container)
-#   - Tidak ada Docker / dipaksa -> proses user lokal (rootless, tanpa root)
+#   - Docker unavailable / forced -> local user processes (rootless, no root)
 #
 # Mode lokal memakai systemd --user transient unit `fleet-stack.service`
-# bila tersedia, supaya proses tetap hidup setelah terminal ditutup (Linux
-# native, VM, dan WSL dengan systemd aktif). Tanpa systemd, fallback nohup.
-# Di dalam WSL, Docker Desktop bisa di-bypass dengan:
+# when available, so processes stay alive after the terminal closes (native
+# Linux, VMs, and WSL with systemd enabled). Without systemd, fall back to nohup.
+# In WSL, Docker Desktop can be bypassed with:
 #   FLEET_STACK_MODE=local scripts/start-stack.sh
 # =============================================================================
 set -euo pipefail
@@ -37,8 +37,8 @@ print_urls() {
 EOF
 }
 
-# Dipanggil oleh unit systemd yang sudah berjalan: jangan buat unit baru
-# (mencegah rekursi) dan jangan kembali ke fallback systemd-run.
+# Called by an active systemd unit: do not create a new unit (prevents
+# recursion) and do not fall back to systemd-run again.
 if [ -n "${FLEET_STACK_DIRECT:-}" ] || [ -n "${INVOCATION_ID:-}" ]; then
   exec "$ROOT/scripts/run-local-stack.sh"
 fi
@@ -49,13 +49,13 @@ case "$MODE" in
     ;;
   docker)
     if ! docker_available; then
-      echo "ERROR: FLEET_STACK_MODE=docker tetapi Docker Engine + Compose v2 tidak tersedia." >&2
+      echo "ERROR: FLEET_STACK_MODE=docker, but Docker Engine + Compose v2 are unavailable." >&2
       exit 1
     fi
     ;;
   local) ;;
   *)
-    echo "ERROR: FLEET_STACK_MODE harus auto|local|docker (sekarang: $MODE)" >&2
+    echo "ERROR: FLEET_STACK_MODE must be auto|local|docker (current value: $MODE)" >&2
     exit 2
     ;;
 esac
@@ -67,17 +67,17 @@ if [ "$MODE" = "docker" ]; then
   exit 0
 fi
 
-echo "== Mode rootless (proses lokal) =="
+echo "== Rootless mode (local processes) =="
 if command -v systemd-run >/dev/null 2>&1 \
   && command -v systemctl >/dev/null 2>&1 \
   && systemctl --user show-environment >/dev/null 2>&1; then
   if systemctl --user is-active --quiet "$UNIT_NAME" 2>/dev/null; then
     if local_health_ok; then
-      echo "  [skip] $UNIT_NAME sudah aktif dan sehat"
+      echo "  [skip] $UNIT_NAME is already active and healthy"
       print_urls
       exit 0
     fi
-    echo "  [restart] $UNIT_NAME aktif tetapi health check gagal"
+    echo "  [restart] $UNIT_NAME is active but the health check failed"
     systemctl --user stop "$UNIT_NAME" 2>/dev/null || true
   fi
   systemctl --user reset-failed "$UNIT_NAME" 2>/dev/null || true
@@ -88,14 +88,14 @@ if command -v systemd-run >/dev/null 2>&1 \
     --setenv=FLEET_STACK_DIRECT=1 \
     /bin/bash "$ROOT/scripts/run-local-stack.sh"
 
-  echo "  Menunggu health check (Grafana bisa perlu 60-180 detik di VM/WSL lambat)..."
+  echo "  Waiting for health checks (Grafana may need 60-180 seconds on a slow VM/WSL)..."
   state="activating"
   for _ in $(seq 1 240); do
     state="$(systemctl --user show -p ActiveState --value "$UNIT_NAME" 2>/dev/null || echo unknown)"
     case "$state" in
       active) break ;;
       failed|inactive|unknown)
-        echo "ERROR: $UNIT_NAME gagal start (state=$state). Log terakhir:" >&2
+        echo "ERROR: $UNIT_NAME failed to start (state=$state). Recent logs:" >&2
         journalctl --user -u "$UNIT_NAME" -n 30 --no-pager >&2 || true
         exit 1
         ;;
@@ -103,19 +103,19 @@ if command -v systemd-run >/dev/null 2>&1 \
     sleep 1
   done
   if [ "$state" != "active" ]; then
-    echo "ERROR: $UNIT_NAME tidak selesai start dalam 240 detik (state=$state)." >&2
+    echo "ERROR: $UNIT_NAME did not finish starting within 240 seconds (state=$state)." >&2
     journalctl --user -u "$UNIT_NAME" -n 30 --no-pager >&2 || true
     exit 1
   fi
-  echo "  [ok] $UNIT_NAME aktif; log: journalctl --user -u $UNIT_NAME"
+  echo "  [ok] $UNIT_NAME is active; logs: journalctl --user -u $UNIT_NAME"
 else
-  echo "  systemd --user tidak tersedia -> fallback proses nohup (pidfile)"
+  echo "  systemd --user is unavailable -> falling back to nohup processes (pidfile)"
   "$ROOT/scripts/run-local-stack.sh"
 fi
 
 if ! local_health_ok; then
-  echo "ERROR: health check gagal. Periksa .local/run/logs/ atau journalctl --user -u $UNIT_NAME." >&2
+  echo "ERROR: health check failed. Check .local/run/logs/ or journalctl --user -u $UNIT_NAME." >&2
   exit 1
 fi
-echo "  Stack rootless siap. Hentikan dengan: scripts/stop-stack.sh"
+echo "  Rootless stack is ready. Stop it with: scripts/stop-stack.sh"
 print_urls

@@ -2,8 +2,8 @@
 - name: Configure fleet monitoring and compliance
   hosts: fleet
   gather_facts: true
-  # D-Bus env wajib agar modul systemd scope=user bisa bicara dengan
-  # systemd --user milik user yang login. Di mode system scope tidak dipakai.
+  # D-Bus environment is required for the systemd scope=user module to talk to
+  # the logged-in user's systemd --user. It is not used in system-scope mode.
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] | default(1000) }}"
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['user_uid'] | default(1000) }}/bus"

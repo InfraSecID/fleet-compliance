@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # =============================================================================
-# setup-host.sh -- doctor prasyarat fleet-compliance (Linux native / VM / WSL)
+# setup-host.sh -- fleet-compliance prerequisite checker (native Linux / VM / WSL)
 # =============================================================================
-# Pemakaian:
-#   scripts/setup-host.sh            # periksa saja (default, tidak mengubah host)
-#   scripts/setup-host.sh --install  # pasang paket prasyarat via apt/dnf/pacman
+# Usage:
+#   scripts/setup-host.sh            # check only (default; does not change the host)
+#   scripts/setup-host.sh --install  # install prerequisites via apt/dnf/pacman
 #
-# Skrip ini TIDAK membuat VM, tidak mengubah firewall/SSH, dan tidak
-# mengonfigurasi kebijakan keamanan host. Untuk WSL gunakan
-# scripts/setup-wsl.sh --apply lebih dulu untuk mengaktifkan systemd.
+# This script does NOT create VMs, change the firewall/SSH, or configure host
+# security policies. For WSL, first run scripts/setup-wsl.sh --apply to enable systemd.
 # =============================================================================
 set -euo pipefail
 
@@ -17,12 +16,12 @@ MODE="check"
 
 usage() {
   cat <<'EOF'
-Pemakaian: scripts/setup-host.sh [--check|--install]
+Usage: scripts/setup-host.sh [--check|--install]
 
-  --check   periksa prasyarat dan lingkungan (default, non-destruktif)
-  --install pasang paket prasyarat yang dibutuhkan (butuh root/sudo;
-            memakai apt-get, dnf, atau pacman bila tersedia)
-  -h,--help tampilkan bantuan ini
+  --check   check prerequisites and environment (default, non-destructive)
+  --install install required prerequisite packages (requires root/sudo;
+            uses apt-get, dnf, or pacman if available)
+  -h,--help show this help
 EOF
 }
 
@@ -31,7 +30,7 @@ while [ "$#" -gt 0 ]; do
     --check) MODE="check" ;;
     --install) MODE="install" ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "ERROR: argumen tidak dikenal: $1" >&2; usage >&2; exit 2 ;;
+    *) echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
@@ -49,12 +48,12 @@ run_install() {
     if command -v sudo >/dev/null 2>&1; then
       sudo_cmd=(sudo)
     else
-      echo "ERROR: --install membutuhkan root atau sudo." >&2
+      echo "ERROR: --install requires root or sudo." >&2
       exit 1
     fi
   fi
 
-  echo "== Memasang paket prasyarat =="
+  echo "== Installing prerequisite packages =="
   if command -v apt-get >/dev/null 2>&1; then
     "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get update
     "${sudo_cmd[@]}" env DEBIAN_FRONTEND=noninteractive apt-get install -y \
@@ -69,11 +68,11 @@ run_install() {
       python python-yaml ansible curl tar util-linux iproute2 \
       ca-certificates openssh
   else
-    echo "ERROR: package manager tidak dikenali (apt-get/dnf/pacman tidak ada)." >&2
-    echo "Pasang manual: python3, ansible, curl, tar, util-linux, iproute2, OpenSSH client." >&2
+    echo "ERROR: package manager not recognized (apt-get/dnf/pacman not found)." >&2
+    echo "Install manually: python3, ansible, curl, tar, util-linux, iproute2, OpenSSH client." >&2
     exit 1
   fi
-  echo "Paket prasyarat selesai dipasang."
+  echo "Prerequisite packages installed."
   echo
   MODE="check"
 }
@@ -96,15 +95,15 @@ elif command -v systemd-detect-virt >/dev/null 2>&1; then
   esac
 fi
 
-echo "== Lingkungan =="
+echo "== Environment =="
 distro="$(. /etc/os-release 2>/dev/null && printf '%s' "${PRETTY_NAME:-Linux}")"
 echo "  Platform    : $platform"
-echo "  Distro      : ${distro:-tidak diketahui}"
-echo "  Arsitektur  : $(uname -m)"
+echo "  Distribution: ${distro:-unknown}"
+echo "  Architecture: $(uname -m)"
 echo "  Kernel      : $(uname -r)"
-echo "  Repo root   : $ROOT"
+echo "  Repository  : $ROOT"
 
-# --- Filesystem repo ---------------------------------------------------------
+# --- Repository filesystem --------------------------------------------------
 fs_type="$(findmnt -no FSTYPE -T "$ROOT" 2>/dev/null || echo unknown)"
 fs_ok=1
 case "$ROOT" in
@@ -115,11 +114,11 @@ case "$fs_type" in
   *) fs_ok=0 ;;
 esac
 if [ "$fs_ok" -eq 1 ]; then
-  printf '  [OK]   filesystem repo: %s\n' "$fs_type"
+  printf '  [OK]   repository filesystem: %s\n' "$fs_type"
 else
-  echo "  [WARN] filesystem repo: $fs_type ($ROOT)"
-  echo "         Gunakan filesystem Linux lokal (mis. ~/fleet-compliance di ext4),"
-  echo "         bukan /mnt/c (WSL), shared folder VM, atau filesystem network."
+  echo "  [WARN] repository filesystem: $fs_type ($ROOT)"
+  echo "         Use a local Linux filesystem (e.g. ~/fleet-compliance on ext4),"
+  echo "         not /mnt/c (WSL), a VM shared folder, or a network filesystem."
 fi
 
 # --- systemd -----------------------------------------------------------------
@@ -127,40 +126,40 @@ pid1="$(ps -p 1 -o comm= 2>/dev/null || echo unknown)"
 echo "  Init/PID 1  : $pid1"
 systemd_ready=1
 if [ "$pid1" = "systemd" ] && [ -d /run/systemd/system ]; then
-  printf '  [OK]   systemd sistem aktif\n'
+  printf '  [OK]   system systemd is active\n'
   user_state="$(systemctl --user is-system-running 2>/dev/null || true)"
   case "$user_state" in
     running|degraded) printf '  [OK]   systemd --user: %s\n' "$user_state" ;;
     *)
-      echo "  [WARN] systemd --user belum berjalan (state: ${user_state:-unknown})"
-      echo "         Pastikan login sesi user (bukan su) dan XDG_RUNTIME_DIR=/run/user/$(id -u)."
+      echo "  [WARN] systemd --user is not running (state: ${user_state:-unknown})"
+      echo "         Ensure you logged in as the user (not via su) and XDG_RUNTIME_DIR=/run/user/$(id -u)."
       systemd_ready=0
       ;;
   esac
 else
-  echo "  [WARN] systemd tidak aktif sebagai PID 1"
+  echo "  [WARN] systemd is not active as PID 1"
   if [ "$platform" = "wsl" ]; then
-    echo "         WSL: jalankan 'sudo scripts/setup-wsl.sh --apply', lalu"
-    echo "         'wsl --shutdown' dari Windows dan buka WSL lagi."
+    echo "         WSL: run 'sudo scripts/setup-wsl.sh --apply', then"
+    echo "         run 'wsl --shutdown' from Windows and reopen WSL."
   else
-    echo "         Timer systemd --user dan mode system scope membutuhkan systemd."
+    echo "         The systemd --user timer and system-scope mode require systemd."
   fi
   systemd_ready=0
 fi
 
-# --- Linger (opsional untuk timer user) --------------------------------------
+# --- Linger (optional for user timers) --------------------------------------
 if command -v loginctl >/dev/null 2>&1; then
   linger="$(loginctl show-user "${USER:-$(id -un)}" -p Linger --value 2>/dev/null || true)"
   if [ "$linger" = "yes" ]; then
     printf '  [OK]   linger user: yes\n'
   else
-    printf '  [INFO] linger user: %s (opsional; aktifkan dengan: loginctl enable-linger %s)\n' "${linger:-unknown}" "${USER:-$(id -un)}"
+    printf '  [INFO] user lingering: %s (optional; enable with: loginctl enable-linger %s)\n' "${linger:-unknown}" "${USER:-$(id -un)}"
   fi
 fi
 
-# --- Prasyarat perintah ------------------------------------------------------
+# --- Command prerequisites --------------------------------------------------
 echo
-echo "== Prasyarat =="
+echo "== Prerequisites =="
 missing=0
 for command_name in python3 ansible ansible-playbook curl tar systemctl findmnt; do
   if command -v "$command_name" >/dev/null 2>&1; then
@@ -181,21 +180,21 @@ PY
   if [ "$python_minor_ok" -eq 1 ]; then
     printf 'OK      %-18s %s\n' "python3 >= 3.10" "$(python3 --version 2>&1)"
   else
-    printf 'MISSING %-18s butuh >= 3.10, ada %s\n' "python3 >= 3.10" "$(python3 --version 2>&1)"
+    printf 'MISSING %-18s requires >= 3.10, found %s\n' "python3 >= 3.10" "$(python3 --version 2>&1)"
     missing=1
   fi
 fi
 
 if python3 -c 'import yaml' >/dev/null 2>&1; then
-  printf 'OK      %-18s (opsional, fallback parser tersedia)\n' "PyYAML"
+  printf 'OK      %-18s (optional; fallback parser available)\n' "PyYAML"
 else
-  printf 'INFO    %-18s belum ada (opsional, fallback parser tersedia)\n' "PyYAML"
+  printf 'INFO    %-18s not installed (optional; fallback parser is available)\n' "PyYAML"
 fi
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   printf 'OK      %-18s %s\n' "docker compose" "$(docker compose version --short)"
 else
-  echo "INFO    docker compose v2 tidak ada (opsional; mode rootless memakai binary lokal)"
+  echo "INFO    docker compose v2 not found (optional; rootless mode uses local binaries)"
 fi
 
 echo
@@ -204,31 +203,31 @@ for binary in prometheus promtool alertmanager amtool grafana node_exporter; do
   if [ -x "$ROOT/.local/bin/$binary" ]; then
     printf 'OK      %-18s %s\n' "$binary" "$ROOT/.local/bin/$binary"
   else
-    printf 'MISSING %-18s (jalankan scripts/install-local-stack.sh)\n' "$binary"
+    printf 'MISSING %-18s (run scripts/install-local-stack.sh)\n' "$binary"
   fi
 done
 
 echo
 if [ "$missing" -eq 1 ]; then
-  echo "Ada prasyarat yang belum tersedia. Pasang dengan:"
+  echo "Some prerequisites are missing. Install them with:"
   echo "  scripts/setup-host.sh --install"
-  echo "(atau instal manual: python3 >=3.10, ansible, curl, tar, util-linux, iproute2)"
+  echo "(or install manually: python3 >=3.10, ansible, curl, tar, util-linux, iproute2)"
 else
-  echo "Semua prasyarat inti tersedia."
+  echo "All core prerequisites are available."
 fi
 
 if [ "$systemd_ready" -ne 1 ]; then
-  echo "systemd belum siap: timer dan stack persisten membutuhkan systemd --user."
+  echo "systemd is not ready: timers and a persistent stack require systemd --user."
 fi
 
 echo
-echo "Langkah berikut (mode lokal/rootless di host ini):"
-echo "  cp .env.example .env && chmod 600 .env   # ganti GRAFANA_ADMIN_PASSWORD"
+echo "Next steps (local/rootless mode on this host):"
+echo "  cp .env.example .env && chmod 600 .env   # replace GRAFANA_ADMIN_PASSWORD"
 echo "  scripts/install-local-stack.sh"
 echo "  (cd ansible && ANSIBLE_CONFIG=ansible.cfg ansible-playbook -i inventory/hosts.ini playbooks/site.yml)"
 echo "  scripts/start-stack.sh"
 echo
-echo "Untuk fleet VM: isi ansible/inventory/hosts.ssh.ini, lalu jalankan:"
+echo "For a VM fleet: edit ansible/inventory/hosts.ssh.ini, then run:"
 echo "  scripts/prepare-ssh-deploy.sh"
 echo
-echo "Catatan: skrip ini tidak mengubah firewall/SSH atau kebijakan keamanan host."
+echo "Note: this script does not change the firewall/SSH or host security policies."

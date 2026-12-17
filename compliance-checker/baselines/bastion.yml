@@ -1,6 +1,6 @@
 # Baseline drift: fleet-bastion-01 (role: bastion)
-# Bastion = pintu masuk satu-satunya, baseline paling ketat.
-# Di VM nyata tambahkan: fail2ban, openssh-server, auditd + service-nya.
+# Bastion = the only entry point, with the strictest baseline.
+# On real VMs, add fail2ban, openssh-server, auditd, and their services.
 version: 1
 node: fleet-bastion-01
 role: bastion

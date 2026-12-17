@@ -18,7 +18,7 @@ class PlatformScriptTests(unittest.TestCase):
                 timeout=10,
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("Pemakaian", proc.stdout)
+            self.assertIn("Usage", proc.stdout)
 
     def test_setup_host_check_reports_platform_and_fs(self):
         proc = subprocess.run(
@@ -29,8 +29,8 @@ class PlatformScriptTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("Platform", proc.stdout)
-        self.assertIn("filesystem repo", proc.stdout)
-        self.assertIn("Prasyarat", proc.stdout)
+        self.assertIn("repository filesystem", proc.stdout)
+        self.assertIn("Prerequisites", proc.stdout)
 
     def test_setup_wsl_apply_preserves_existing_conf_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:

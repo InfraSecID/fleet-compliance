@@ -2,7 +2,7 @@
 - name: Deploy compliance checker to fleet
   hosts: fleet
   gather_facts: true
-  # Sama seperti site.yml: systemd scope=user butuh D-Bus sesi user.
+  # As in site.yml: systemd scope=user requires the user's D-Bus session.
   environment:
     XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts['user_uid'] | default(1000) }}"
     DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts['user_uid'] | default(1000) }}/bus"

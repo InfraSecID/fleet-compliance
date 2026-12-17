@@ -24,8 +24,8 @@ class ComplianceCheckerTests(unittest.TestCase):
         self.assertEqual(len(checks), 12)
         self.assertEqual(len({check["id"] for check in checks}), 12)
         self.assertEqual(checks[0]["cmd"].splitlines()[0], "if command -v sshd >/dev/null 2>&1; then")
-        # YAML 1.1 membaca `no` tanpa kutip sebagai boolean False; nilai
-        # pembanding harus tetap string "no" agar check SSH bisa pass.
+        # YAML 1.1 reads unquoted `no` as boolean False; the expected value
+        # must remain the string "no" for the SSH check to pass.
         by_id = {check["id"]: check for check in checks}
         self.assertEqual(by_id["ssh_root_login"]["expect_equals"], "no")
         self.assertEqual(by_id["ssh_password_auth"]["expect_equals"], "no")
@@ -44,7 +44,7 @@ class ComplianceCheckerTests(unittest.TestCase):
                     )
 
         self.assertEqual(drift[0]["item"], "pkg:inventory")
-        self.assertIn("tidak dapat diverifikasi", drift[0]["detail"])
+        self.assertIn("cannot be verified", drift[0]["detail"])
 
     def test_check_drift_detects_active_but_disabled_service(self):
         with patch.object(checker, "_installed_packages", return_value={"curl"}):
@@ -60,7 +60,7 @@ class ComplianceCheckerTests(unittest.TestCase):
                     )
 
         self.assertEqual(drift, [
-            {"item": "svc:ssh", "detail": "service aktif tetapi tidak enabled"}
+            {"item": "svc:ssh", "detail": "service is active but not enabled"}
         ])
 
     def test_render_metrics_escapes_labels_and_reports_clean_baseline_items(self):
@@ -114,8 +114,8 @@ class ComplianceCheckerTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertTrue(metrics_file.is_file())
             self.assertIn('compliance_score{node="node-a"} 1.0000', metrics_file.read_text())
-            # node_exporter (user non-root) harus bisa membaca metrics pada
-            # mode system-scope di mana checker berjalan sebagai root.
+            # node_exporter (non-root user) must be able to read metrics in
+            # system-scope mode, where the checker runs as root.
             self.assertEqual(metrics_file.stat().st_mode & 0o777, 0o644)
 
     def test_missing_explicit_baseline_is_an_error_not_a_no_drift_result(self):

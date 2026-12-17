@@ -26,7 +26,7 @@ def query_range(base_url: str, query: str, start: int, end: int, step: str) -> l
         with urlopen(endpoint, timeout=20) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise RuntimeError("Prometheus query gagal: %s" % exc) from exc
+        raise RuntimeError("Prometheus query failed: %s" % exc) from exc
     if payload.get("status") != "success":
         raise RuntimeError("Prometheus menolak query: %s" % payload.get("error", "unknown error"))
     return payload.get("data", {}).get("result", [])
@@ -45,7 +45,7 @@ def _sample_values(result: dict) -> list[float]:
 
 def build_report(base_url: str, days: int = 7, now: dt.datetime | None = None) -> str:
     if not 1 <= days <= 90:
-        raise ValueError("days harus antara 1 dan 90")
+        raise ValueError("days must be between 1 and 90")
     now = now or dt.datetime.now(dt.timezone.utc)
     end = int(now.timestamp())
     start = end - days * 24 * 60 * 60
@@ -74,29 +74,29 @@ def build_report(base_url: str, days: int = 7, now: dt.datetime | None = None) -
     rows = "".join(
         "<tr><td>%s</td><td>%.1f%%</td></tr>" % (html.escape(node), score * 100)
         for node, score in averages
-    ) or '<tr><td colspan="2">Belum ada data compliance_score.</td></tr>'
+    ) or '<tr><td colspan="2">No compliance_score data available.</td></tr>'
     fail_rows = "".join(
         "<tr><td>%s</td><td>%s</td><td>%d</td></tr>"
         % (html.escape(check), html.escape(node), count)
         for (check, node), count in frequent
-    ) or '<tr><td colspan="3">Tidak ada check gagal pada periode ini.</td></tr>'
+    ) or '<tr><td colspan="3">No failed checks in this period.</td></tr>'
     generated = now.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     return """<!doctype html>
-<html lang="id">
+<html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Laporan Fleet Compliance</title>
+<title>Fleet Compliance Report</title>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#17202a}
 table{border-collapse:collapse;width:100%%;margin:1rem 0 2rem}th,td{border:1px solid #ccd1d1;padding:.55rem;text-align:left}
 th{background:#eaf2f8}small{color:#566573}
 </style></head>
-<body><h1>Laporan Mingguan Fleet Compliance</h1>
-<p>Rentang: %d hari terakhir. Dibuat: %s</p>
-<h2>Rata-rata skor per node</h2><table><thead><tr><th>Node</th><th>Skor rata-rata</th></tr></thead>
+<body><h1>Weekly Fleet Compliance Report</h1>
+<p>Range: last %d days. Generated: %s</p>
+<h2>Average score per node</h2><table><thead><tr><th>Node</th><th>Average score</th></tr></thead>
 <tbody>%s</tbody></table>
-<h2>Check yang paling sering gagal</h2><table><thead><tr><th>Check</th><th>Node</th><th>Sampel gagal</th></tr></thead>
+<h2>Most frequently failed checks</h2><table><thead><tr><th>Check</th><th>Node</th><th>Failed samples</th></tr></thead>
 <tbody>%s</tbody></table>
-<small>Sumber data: Prometheus (%s). Nilai dihitung dari sampel yang tersedia; periode tanpa data tidak dianggap lulus.</small>
+<small>Data source: Prometheus (%s). Values are calculated from available samples; periods without data are not considered passing.</small>
 </body></html>
 """ % (days, html.escape(generated), rows, fail_rows, html.escape(base_url))
 

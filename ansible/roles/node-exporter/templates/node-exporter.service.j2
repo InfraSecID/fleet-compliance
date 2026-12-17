@@ -1,11 +1,11 @@
 # =============================================================================
 # Template: node_exporter systemd unit
-# MENGAPA systemd template unit (@instance):
-#   Satu file unit melayani semua node -- instance name = inventory_hostname.
-#   Idempotent: mengubah port cukup ubah inventory, handler restart otomatis.
-# MENGAPA Restart=on-failure (bukan always):
-#   Exporter crash karena config salah harus kelihatan sebagai down di
-#   Prometheus (alert NodeDown), bukan di-hide oleh restart loop tanpa henti.
+# WHY a systemd template unit (@instance):
+#   One unit file serves all nodes -- the instance name is inventory_hostname.
+#   Idempotent: change the port in the inventory and the handler restarts it.
+# WHY Restart=on-failure (not always):
+#   An exporter crash caused by a bad config should appear as down in
+#   Prometheus (NodeDown alert), not be hidden by an endless restart loop.
 # =============================================================================
 [Unit]
 Description=Prometheus Node Exporter ({{ inventory_hostname }})
@@ -18,15 +18,15 @@ Type=simple
 User={{ node_exporter_service_user }}
 Group={{ node_exporter_service_user }}
 {% endif %}
-# User=%u pada unit user-scope = pemilik session; pada system scope diganti
-# User=nobody oleh systemd bila unit dipindah -- lihat runbook.md §rollback.
+# User=%u in a user-scope unit is the session owner; in system scope, systemd
+# changes it to User=nobody if the unit is moved -- see runbook.md §rollback.
 ExecStart={{ node_exporter_bindir }}/node_exporter \
   --web.listen-address={{ node_exporter_listen_address }}:{{ node_exporter_port }} \
   --collector.textfile.directory={{ node_exporter_textfile_dir }} \
   --web.telemetry-path=/metrics
 Restart=on-failure
 RestartSec=5s
-# Hardening minimum (aman untuk user scope; systemd --user memakai sebagian)
+# Minimum hardening (safe for user scope; systemd --user applies some settings)
 NoNewPrivileges=true
 ProtectSystem=full
 ProtectHome=read-only

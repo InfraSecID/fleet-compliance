@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
 # =============================================================================
-# setup-wsl.sh -- periksa dan siapkan WSL2 untuk fleet-compliance
+# setup-wsl.sh -- check and prepare WSL2 for fleet-compliance
 # =============================================================================
-# MENGAPA script ini ada:
-#   - Mode rootless/timer membutuhkan systemd --user di dalam WSL.
-#   - WSL default sering belum mengaktifkan systemd di /etc/wsl.conf.
-#   - Repo di /mnt/c (DrvFs/9p) bermasalah untuk permission, symlink, dan
-#     performa; clone harus di filesystem Linux (mis. ~/fleet-compliance).
-#   - Linger diperlukan agar systemd --user/timer tetap hidup setelah
-#     terminal WSL ditutup (opsional tetapi disarankan untuk demo stabil).
+# WHY this script exists:
+#   - Rootless mode/timers require systemd --user inside WSL.
+#   - WSL often does not have systemd enabled in /etc/wsl.conf by default.
+#   - A repository on /mnt/c (DrvFs/9p) can have permission, symlink, and
+#     performance issues; clone it to the Linux filesystem (e.g. ~/fleet-compliance).
+#   - Lingering is needed to keep systemd --user/timers running after the WSL
+#     terminal closes (optional, but recommended for a stable demo).
 #
-# Pemakaian:
-#   scripts/setup-wsl.sh              # cek kesiapan (non-destruktif)
-#   sudo scripts/setup-wsl.sh --apply # tulis [boot] systemd=true + linger
+# Usage:
+#   scripts/setup-wsl.sh              # check readiness (non-destructive)
+#   sudo scripts/setup-wsl.sh --apply # write [boot] systemd=true + enable lingering
 #
-# Setelah --apply: jalankan `wsl --shutdown` dari Windows PowerShell/CMD,
-# buka lagi WSL, lalu jalankan scripts/setup-host.sh.
+# After --apply: run `wsl --shutdown` from Windows PowerShell/CMD, reopen WSL,
+# then run scripts/setup-host.sh.
 # =============================================================================
 set -euo pipefail
 
@@ -25,14 +25,14 @@ WSL_CONF="${FLEET_WSL_CONF:-/etc/wsl.conf}"
 
 usage() {
   cat <<'EOF'
-Pemakaian: scripts/setup-wsl.sh [--check|--apply]
+Usage: scripts/setup-wsl.sh [--check|--apply]
 
-  --check   periksa kesiapan WSL (default, tidak mengubah file)
-  --apply   aktifkan systemd=true di /etc/wsl.conf (butuh root/sudo)
-            lalu coba aktifkan linger untuk user pemanggil sudo
-  -h,--help tampilkan bantuan ini
+  --check   check WSL readiness (default; does not modify files)
+  --apply   enable systemd=true in /etc/wsl.conf (requires root/sudo),
+            then try to enable lingering for the user who invoked sudo
+  -h,--help show this help
 
-Setelah --apply, jalankan `wsl --shutdown` dari Windows lalu buka WSL lagi.
+After --apply, run `wsl --shutdown` from Windows, then reopen WSL.
 EOF
 }
 
@@ -41,7 +41,7 @@ while [ "$#" -gt 0 ]; do
     --check) MODE="check" ;;
     --apply) MODE="apply" ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "ERROR: argumen tidak dikenal: $1" >&2; usage >&2; exit 2 ;;
+    *) echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 2 ;;
   esac
   shift
 done
@@ -115,25 +115,25 @@ apply_systemd_conf() {
 }
 
 if ! is_wsl; then
-  echo "ERROR: skrip ini hanya untuk WSL. Lingkungan ini terdeteksi sebagai Linux native/VM." >&2
-  echo "Untuk Linux native/VM gunakan: scripts/setup-host.sh" >&2
+  echo "ERROR: this script is only for WSL. This environment was detected as native Linux/a VM." >&2
+  echo "For native Linux/VM, use: scripts/setup-host.sh" >&2
   exit 2
 fi
 
-echo "== Pemeriksaan WSL =="
+echo "== WSL check =="
 distro="${WSL_DISTRO_NAME:-}"
 if [ -z "$distro" ] && [ -r /etc/os-release ]; then
   # shellcheck disable=SC1091
   distro="$(. /etc/os-release && printf '%s' "${PRETTY_NAME:-Linux}")"
 fi
-echo "  Distro      : ${distro:-tidak diketahui}"
+echo "  Distribution: ${distro:-unknown}"
 echo "  Kernel      : $(uname -r)"
 echo "  Repo        : $ROOT"
 
 needs_restart=0
 ready=1
 
-# 1. Filesystem repo harus filesystem Linux, bukan DrvFs /mnt/c.
+# 1. The repository must be on a Linux filesystem, not DrvFs /mnt/c.
 fs_type="$(findmnt -no FSTYPE -T "$ROOT" 2>/dev/null || echo unknown)"
 fs_warn=0
 case "$ROOT" in
@@ -144,11 +144,11 @@ case "$fs_type" in
   *) fs_warn=1 ;;
 esac
 if [ "$fs_warn" -eq 1 ]; then
-  echo "  [WARN] repo berada di filesystem $fs_type ($ROOT)."
-  echo "         Pindahkan ke filesystem Linux WSL, misal: ~/fleet-compliance"
-  echo "         (/mnt/c lambat, permission/symlink bisa bermasalah, dan noexec)."
+  echo "  [WARN] repository is on filesystem $fs_type ($ROOT)."
+  echo "         Move it to the WSL Linux filesystem, e.g.: ~/fleet-compliance"
+  echo "         (/mnt/c is slow; permissions/symlinks may be problematic, and it may be noexec)."
 else
-  echo "  [OK]   filesystem repo: $fs_type"
+  echo "  [OK]   repository filesystem: $fs_type"
 fi
 
 # 2. /etc/wsl.conf [boot] systemd=true.
@@ -160,23 +160,23 @@ fi
 if wsl_conf_systemd_enabled; then
   echo "  [OK]   $WSL_CONF: [boot] systemd=true"
 else
-  echo "  [WARN] $WSL_CONF belum berisi [boot] systemd=true"
+  echo "  [WARN] $WSL_CONF does not contain [boot] systemd=true"
   ready=0
 fi
 
 if [ "$systemd_on" -eq 1 ]; then
-  echo "  [OK]   PID 1: systemd aktif"
+  echo "  [OK]   PID 1: systemd active"
   user_state="$(systemctl --user is-system-running 2>/dev/null || true)"
   case "$user_state" in
     running|degraded) echo "  [OK]   systemd --user: $user_state" ;;
-    *) echo "  [WARN] systemd --user belum berjalan (state: ${user_state:-unknown})"; ready=0 ;;
+    *) echo "  [WARN] systemd --user is not running (state: ${user_state:-unknown})"; ready=0 ;;
   esac
 else
-  echo "  [WARN] PID 1 bukan systemd (systemd belum aktif di WSL ini)"
+  echo "  [WARN] PID 1 is not systemd (systemd is not active in this WSL instance)"
   ready=0
 fi
 
-# 3. Linger untuk user (opsional, disarankan agar timer tetap hidup).
+# 3. User lingering (optional, recommended to keep timers running).
 real_user="${SUDO_USER:-${USER:-}}"
 if [ -n "$real_user" ] && linger_value="$(loginctl show-user "$real_user" -p Linger --value 2>/dev/null || true)" && [ -n "$linger_value" ]; then
   linger="$linger_value"
@@ -187,8 +187,8 @@ if [ "$linger" = "yes" ]; then
   echo "  [OK]   linger user ${real_user:-?}: yes"
 else
   echo "  [INFO] linger user ${real_user:-?}: ${linger}"
-  echo "         Opsional: sudo loginctl enable-linger ${real_user:-<user>} agar timer/stack"
-  echo "         systemd --user tetap hidup setelah terminal WSL ditutup."
+  echo "         Optional: sudo loginctl enable-linger ${real_user:-<user>} to keep the timer/stack"
+  echo "         running under systemd --user after the WSL terminal closes."
 fi
 
 # 4. Mode --apply.
@@ -202,27 +202,27 @@ if [ "$MODE" = "apply" ]; then
     fi
     if [ "$can_write" -ne 1 ]; then
       echo
-      echo "ERROR: tidak bisa menulis $WSL_CONF. Jalankan dengan sudo:" >&2
+      echo "ERROR: cannot write to $WSL_CONF. Run with sudo:" >&2
       echo "  sudo $0 --apply" >&2
       exit 1
     fi
     apply_systemd_conf
-    echo "  [UBAH] $WSL_CONF: [boot] systemd=true ditulis (backup: ${WSL_CONF}.fleet-bak)"
+    echo "  [CHANGED] $WSL_CONF: wrote [boot] systemd=true (backup: ${WSL_CONF}.fleet-bak)"
     needs_restart=1
   fi
   if [ "$systemd_on" -eq 1 ] && [ -n "$real_user" ] && [ "$real_user" != "root" ] && [ "$linger" != "yes" ]; then
     if loginctl enable-linger "$real_user" 2>/dev/null; then
-      echo "  [UBAH] linger diaktifkan untuk $real_user"
+      echo "  [CHANGED] lingering enabled for $real_user"
     else
-      echo "  [INFO] tidak dapat mengaktifkan linger otomatis; jalankan: sudo loginctl enable-linger $real_user"
+      echo "  [INFO] could not enable lingering automatically; run: sudo loginctl enable-linger $real_user"
     fi
   fi
   if [ "$needs_restart" -eq 1 ] || [ "$systemd_on" -ne 1 ]; then
     cat <<'EOF'
 
-Langkah berikutnya (dari Windows PowerShell/CMD):
+Next steps (from Windows PowerShell/CMD):
   wsl --shutdown
-Lalu buka lagi WSL dan jalankan:
+Then reopen WSL and run:
   scripts/setup-wsl.sh
   scripts/setup-host.sh --install
 EOF
@@ -230,37 +230,37 @@ EOF
   fi
 fi
 
-# 5. Prasyarat dasar.
+# 5. Basic prerequisites.
 missing=0
 for cmd in python3 ansible ansible-playbook curl tar systemctl findmnt; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    echo "  [MISS] perintah: $cmd"
+    echo "  [MISSING] command: $cmd"
     missing=1
   fi
 done
 if [ "$missing" -eq 1 ]; then
-  echo "         Pasang dengan: scripts/setup-host.sh --install (butuh sudo)"
+  echo "         Install with: scripts/setup-host.sh --install (requires sudo)"
   ready=0
 else
-  echo "  [OK]   prasyarat dasar tersedia"
+  echo "  [OK]   basic prerequisites are available"
 fi
 
 echo
-echo "Catatan WSL:"
-echo "- Windows Firewall tetap boundary jaringan sebenarnya; ufw/auditd di WSL"
-echo "  hanya mengatur namespace Linux di dalam WSL."
-echo "- Clone repo di ~ (ext4 WSL), bukan /mnt/c."
-echo "- Prometheus/Grafana bind ke 127.0.0.1: dari browser Windows gunakan"
-echo "  http://localhost:3000 (localhostForwarding WSL default)."
-echo "- 'wsl --shutdown' menghentikan seluruh proses WSL; setelah dibuka lagi"
-echo "  jalankan scripts/start-stack.sh (timer systemd --user ikut hidup lagi)."
+echo "WSL notes:"
+echo "- Windows Firewall remains the actual network boundary; ufw/auditd in WSL"
+echo "  only manage the Linux namespace inside WSL."
+echo "- Clone the repository in ~ (WSL ext4), not /mnt/c."
+echo "- Prometheus/Grafana bind to 127.0.0.1: use http://localhost:3000"
+echo "  from a Windows browser (WSL localhostForwarding is enabled by default)."
+echo "- 'wsl --shutdown' stops all WSL processes; after reopening WSL,"
+echo "  run scripts/start-stack.sh (systemd --user timers will resume too)."
 
 if [ "$MODE" = "check" ] && [ "$ready" -ne 1 ]; then
   echo
-  echo "Belum siap. Jika systemd belum aktif, jalankan:"
+  echo "Not ready. If systemd is not active, run:"
   echo "  sudo scripts/setup-wsl.sh --apply"
-  echo "lalu 'wsl --shutdown' dari Windows dan buka WSL lagi."
+  echo "then run 'wsl --shutdown' from Windows and reopen WSL."
   exit 1
 fi
 echo
-echo "WSL siap untuk mode lokal/rootless."
+echo "WSL is ready for local/rootless mode."

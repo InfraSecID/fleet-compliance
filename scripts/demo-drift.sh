@@ -22,8 +22,8 @@ python3 "$ROOT/compliance-checker/main.py" \
   --output "$TMP_DIR/compliance.prom"
 
 if ! grep -Fq 'config_drift{node="local-drift-demo",item="pkg:fleet-demo-package-that-must-not-exist"} 1' "$TMP_DIR/compliance.prom"; then
-  echo "Drift tidak muncul pada output checker." >&2
+  echo "Drift did not appear in the checker output." >&2
   exit 1
 fi
 
-echo "PASS: checker mendeteksi drift tanpa mengubah konfigurasi host."
+echo "PASS: checker detected drift without changing the host configuration."

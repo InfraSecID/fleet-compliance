@@ -1,9 +1,9 @@
 # =============================================================================
-# group_vars/all.yml -- variabel global untuk SEMUA node
+# group_vars/all.yml -- global variables for ALL nodes
 # =============================================================================
-# Semua versi di-pin eksplisit (bukan "latest") supaya deploy reproducible:
-# playbook bulan depan menghasilkan binary yang sama dengan hari ini.
-# Update versi = perubahan Git yang bisa di-review & di-rollback.
+# Pin all versions explicitly (not "latest") for reproducible deployments:
+# next month's playbook will produce the same binaries as today's.
+# Version updates are Git changes that can be reviewed and rolled back.
 
 # --- Node Exporter -----------------------------------------------------------
 node_exporter_version: "1.13.1"
@@ -16,9 +16,9 @@ node_exporter_arch: "{{ node_exporter_arch_map[ansible_facts.architecture] | def
 node_exporter_url: "https://github.com/prometheus/node_exporter/releases/download/v{{ node_exporter_version }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
 
 # --- Systemd scope ----------------------------------------------------------
-# MENGAPA user scope: environment demo tidak punya passwordless sudo.
-# Di server produksi dengan root: set node_exporter_systemd_scope=system dan
-# path berubah ke /usr/local/bin + /var/lib/node_exporter (lihat runbook.md).
+# WHY user scope: the demo environment does not have passwordless sudo.
+# On a production server with root access, set node_exporter_systemd_scope=system
+# and the paths will change to /usr/local/bin + /var/lib/node_exporter (see runbook.md).
 node_exporter_systemd_scope: user   # user | system
 fleet_root: "{{ lookup('env', 'FLEET_ROOT') | default(playbook_dir | dirname | dirname, true) }}"
 node_exporter_bindir: "{{ '/usr/local/bin' if node_exporter_systemd_scope == 'system' else fleet_root + '/.local/bin' }}"
@@ -29,8 +29,8 @@ node_exporter_allowed_source: "127.0.0.1"
 node_exporter_service_user: node_exporter
 
 # --- Compliance checker -----------------------------------------------------
-# Rootless: deploy ke .local/lib (bukan folder source) agar copy src != dest
-# dan artefak runtime tidak mengotori repo.
+# Rootless: deploy to .local/lib (not the source directory) so copy src != dest
+# and runtime artifacts do not clutter the repository.
 compliance_dir: "{{ '/opt/fleet-compliance' if compliance_systemd_scope == 'system' else fleet_root + '/.local/lib/fleet-compliance' }}"
 compliance_state_dir: "{{ fleet_root }}/state/{{ inventory_hostname }}"
 compliance_systemd_scope: "{{ node_exporter_systemd_scope }}"

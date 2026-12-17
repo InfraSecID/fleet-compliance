@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # =============================================================================
-# stop-stack.sh -- hentikan stack observability.
-# Mendukung:
-#   - Docker Compose (bila FLEET_STACK_MODE=docker/auto dan Docker tersedia)
-#   - rootless lokal: unit user `fleet-stack.service` + pidfile/proses sisa
-# Node Exporter milik systemd --user TIDAK dimatikan di sini.
+# stop-stack.sh -- stop the observability stack.
+# Supports:
+#   - Docker Compose (when FLEET_STACK_MODE=docker/auto and Docker is available)
+#   - local rootless: user unit `fleet-stack.service` + remaining pidfiles/processes
+# Node Exporter systemd --user units are NOT stopped here.
 # =============================================================================
 set -euo pipefail
 
@@ -19,18 +19,18 @@ docker_available() {
 case "$MODE" in
   auto|local|docker) ;;
   *)
-    echo "ERROR: FLEET_STACK_MODE harus auto|local|docker (sekarang: $MODE)" >&2
+    echo "ERROR: FLEET_STACK_MODE must be auto|local|docker (current value: $MODE)" >&2
     exit 2
     ;;
 esac
 
 if [ "$MODE" != "local" ] && docker_available; then
-  echo "== Menghentikan stack via Docker Compose =="
+  echo "== Stopping stack via Docker Compose =="
   docker compose -f docker-compose/docker-compose.yml down
 fi
 
 if [ "$MODE" != "docker" ]; then
-  echo "== Menghentikan stack lokal (rootless) =="
+  echo "== Stopping local stack (rootless) =="
   if command -v systemctl >/dev/null 2>&1 \
     && systemctl --user is-active --quiet fleet-stack.service 2>/dev/null; then
     systemctl --user stop fleet-stack.service
@@ -46,7 +46,7 @@ if [ "$MODE" != "docker" ]; then
     fi
     rm -f "$pidfile"
   done
-  # Grafana child processes (server + plugins) bisa tersisa pada fallback nohup.
+  # Grafana child processes (server + plugins) may remain with the nohup fallback.
   pkill -f "$ROOT/.local/share/grafana-" 2>/dev/null || true
 fi
-echo "Selesai."
+echo "Done."

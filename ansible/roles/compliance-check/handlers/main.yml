@@ -1,7 +1,7 @@
 ---
-# Handlers compliance-check -- dijalankan HANYA bila unit file berubah.
-# Gating scope WAJIB: handler system-scope tidak boleh jalan di mode rootless
-# (akan mencoba sudo dan gagal). Flush terjadi sebelum enable timer.
+# Compliance-check handlers -- run ONLY when a unit file changes.
+# Scope gating is REQUIRED: system-scope handlers must not run in rootless mode
+# (they would attempt sudo and fail). The flush occurs before enabling the timer.
 
 - name: Reload compliance systemd user
   ansible.builtin.systemd:

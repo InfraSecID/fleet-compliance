@@ -80,8 +80,8 @@
     - Reload compliance systemd user
     - Reload compliance systemd system
 
-# Flush reload SEBELUM enable/start, supaya systemd sudah membaca unit baru.
-# Setelah flush, task enable memakai daemon_reload=false -> run kedua changed=0.
+# Flush reload BEFORE enable/start so systemd has read the new unit.
+# After flushing, the enable task uses daemon_reload=false -> second run changed=0.
 - name: Flush handlers to load new systemd units
   ansible.builtin.meta: flush_handlers
 
@@ -104,7 +104,7 @@
   become: true
   when: compliance_systemd_scope == 'system'
 
-# --- Jalankan sekali bila metrics belum ada (demo langsung punya data) ------
+# --- Run once if metrics do not exist yet (the demo already has data) --------
 - name: Stat existing compliance metrics
   ansible.builtin.stat:
     path: "{{ node_exporter_textfile_dir }}/compliance.prom"

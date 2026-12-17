@@ -1,12 +1,12 @@
 # =============================================================================
 # Role: node-exporter
-# MENGAPA role ini:
-#   - Idempotent penuh: run ke-2 harus changed=0 (dicek via stat + handler).
-#   - Binary diunduh sekali, distat sebelum download (tidak re-download).
-#   - systemd user scope -> jalan tanpa root; unit file di ~/.config/systemd.
+# WHY this role:
+#   - Fully idempotent: the second run must have changed=0 (checked via stat + handler).
+#   - The binary is downloaded once and checked with stat before download (no re-download).
+#   - systemd user scope -> runs without root; unit files are in ~/.config/systemd.
 # =============================================================================
 
-# --- 1. Pastikan direktori ada ---------------------------------------------
+# --- 1. Ensure directories exist --------------------------------------------
 - name: Ensure node_exporter directories exist
   ansible.builtin.file:
     path: "{{ item }}"
@@ -38,7 +38,7 @@
   become: true
   when: node_exporter_systemd_scope == 'system'
 
-# --- 2. Cek apakah binary sudah terpasang (kunci idempotency) ---------------
+# --- 2. Check whether the binary is already installed (idempotency key) -----
 - name: Stat existing node_exporter binary
   ansible.builtin.stat:
     path: "{{ node_exporter_bindir }}/node_exporter"
@@ -106,7 +106,7 @@
   notify: Reload systemd user
   register: ne_unit
 
-- name: Install node_exporter systemd unit (system scope, butuh root)
+- name: Install node_exporter systemd unit (system scope, requires root)
   ansible.builtin.template:
     src: node-exporter.service.j2
     dest: "/etc/systemd/system/node_exporter@{{ inventory_hostname }}.service"
@@ -116,7 +116,7 @@
   notify: Reload systemd system
   register: ne_unit_sys
 
-# Flush reload SEBELUM enable/start agar systemd membaca unit baru.
+# Flush reload BEFORE enable/start so systemd reads the new unit.
 - name: Flush handlers to load new systemd units
   ansible.builtin.meta: flush_handlers
 
@@ -139,7 +139,7 @@
   when: node_exporter_systemd_scope == 'system'
   become: true
 
-# --- 6. Firewall (hanya bila jadi root & ufw ada) --------------------------
+# --- 6. Firewall (only when running as root and ufw is available) ------------
 - name: Allow node_exporter port via ufw
   ansible.builtin.command: >-
     ufw allow from {{ node_exporter_allowed_source }}

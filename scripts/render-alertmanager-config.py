@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Render the ignored Alertmanager config using an optional webhook URL.
 
-Kenapa render (bukan config statis):
-  - URL webhook = rahasia -> hanya boleh ada di .env (gitignored).
-  - Alertmanager tidak mendukung ekspansi env var, jadi config dirender.
-  - Mode Docker memakai path template di dalam container; mode rootless
-    memakai path absolut di repo -> parameter --templates-path.
+Why render instead of using a static config:
+  - The webhook URL is a secret -> it may only be stored in .env (gitignored).
+  - Alertmanager does not support environment variable expansion, so render the config.
+  - Docker mode uses the template path inside the container; rootless mode
+    uses an absolute path in the repository -> the --templates-path parameter.
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ def read_env_file(path: Path) -> dict[str, str]:
             continue
         key, separator, value = line.partition("=")
         if not separator or not KEY_PATTERN.fullmatch(key.strip()):
-            raise ValueError("format .env tidak valid pada baris %d" % line_number)
+            raise ValueError("invalid .env format on line %d" % line_number)
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
@@ -49,26 +49,26 @@ def render(template: str, webhook_url: str, templates_path: str = DEFAULT_TEMPLA
     if webhook_url:
         parsed = urlparse(webhook_url)
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
-            raise ValueError("ALERTMANAGER_WEBHOOK_URL harus URL http(s) absolut")
+            raise ValueError("ALERTMANAGER_WEBHOOK_URL must be an absolute http(s) URL")
         if parsed.username or parsed.password or any(ch in webhook_url for ch in "\r\n"):
-            raise ValueError("URL webhook tidak boleh berisi user/password atau newline")
+            raise ValueError("webhook URL must not contain a username/password or newline")
         config = (
             "    webhook_configs:\n"
             "      - url: %s\n"
             "        send_resolved: true\n"
             "        max_alerts: 0\n"
-            "    # Template dipakai receiver yang mendukung text/html (email/slack).\n"
-            "    # Webhook mengirim JSON mentah; template di bawah tetap dimuat agar\n"
-            "    # mudah ditambah receiver lain.\n"
+            "    # The template is used by receivers that support text/html (email/slack).\n"
+            "    # The webhook sends raw JSON; keep the template loaded so other\n"
+            "    # receivers can be added easily.\n"
             % json.dumps(webhook_url)
         )
     else:
-        config = "    # Webhook nonaktif; isi ALERTMANAGER_WEBHOOK_URL di .env"
+        config = "    # Webhook disabled; set ALERTMANAGER_WEBHOOK_URL in .env"
     marker = "    #__WEBHOOK_CONFIG__"
     if marker not in template:
-        raise ValueError("placeholder webhook tidak ditemukan")
+        raise ValueError("webhook placeholder not found")
     rendered = template.replace(marker, config)
-    # Path template harus menunjuk direktori nyata (container vs host rootless).
+    # The template path must point to an existing directory (container vs rootless host).
     rendered = rendered.replace(DEFAULT_TEMPLATES_PATH, templates_path)
     return rendered
 
@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--templates-path",
         default=os.environ.get("ALERTMANAGER_TEMPLATES_PATH", DEFAULT_TEMPLATES_PATH),
-        help="path direktori templates (default: %(default)s)",
+        help="template directory path (default: %(default)s)",
     )
     parser.add_argument("--output", default=str(OUTPUT))
     args = parser.parse_args(argv)

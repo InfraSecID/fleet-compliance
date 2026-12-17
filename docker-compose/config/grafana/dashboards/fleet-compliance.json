@@ -46,7 +46,7 @@
       "targets": [
         { "expr": "compliance_score", "legendFormat": "{{node}}", "refId": "A" }
       ],
-      "title": "Skor Compliance per Node",
+      "title": "Compliance Score per Node",
       "type": "gauge"
     },
     {
@@ -66,7 +66,7 @@
           "refId": "A"
         }
       ],
-      "title": "Check Gagal per Node",
+      "title": "Failed Checks per Node",
       "type": "table"
     },
     {
@@ -88,7 +88,7 @@
           "refId": "A"
         }
       ],
-      "title": "Tren Skor Compliance (7 Hari)",
+      "title": "Compliance Score Trend (7 Days)",
       "type": "timeseries"
     },
     {

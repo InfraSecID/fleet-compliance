@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""notify-sink.py -- webhook receiver lokal untuk MEMBUKTIKAN notifikasi.
+"""notify-sink.py -- local webhook receiver to DEMONSTRATE notifications.
 
-Kenapa ada:
-  Demo tidak memakai Telegram/email (butuh token/kredensial). Alertmanager
-  tetap harus membuktikan bahwa alert DIKIRIM keluar. Sink ini menerima
-  POST webhook Alertmanager, menulis satu baris JSON per notifikasi ke
-  .local/run/notifications.log, dan mengembalikan 200.
+Why it exists:
+  The demo does not use Telegram/email (which require tokens/credentials).
+  Alertmanager must still demonstrate that alerts are SENT out. This sink
+  receives Alertmanager webhook POSTs, writes one JSON line per notification
+  to .local/run/notifications.log, and returns 200.
 
-Jalankan:  python3 scripts/notify-sink.py --port 9095
+Run:  python3 scripts/notify-sink.py --port 9095
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ LOG = ROOT / ".local" / "run" / "notifications.log"
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
-        # Health check sederhana untuk runner.
+        # Simple health check for the runner.
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"ok")
@@ -57,7 +57,7 @@ class Handler(BaseHTTPRequestHandler):
                 fh.write(json.dumps(record, ensure_ascii=False) + "\n")
             print(json.dumps(record, ensure_ascii=False), flush=True)
         except (ValueError, UnicodeDecodeError) as exc:
-            print("payload tidak valid: %s" % exc, flush=True)
+            print("invalid payload: %s" % exc, flush=True)
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"ok")
