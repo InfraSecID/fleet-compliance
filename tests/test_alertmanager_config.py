@@ -31,6 +31,12 @@ class AlertmanagerConfigTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 renderer.render(source, value)
 
+    def test_rewrites_container_template_path_for_host_mode(self):
+        source = (ROOT / "docker-compose/config/alertmanager/alertmanager.yml").read_text()
+        rendered = renderer.render(source, "", "/srv/fleet/templates")
+        self.assertIn("/srv/fleet/templates/*.tmpl", rendered)
+        self.assertNotIn("/etc/alertmanager/templates", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

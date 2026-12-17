@@ -75,6 +75,11 @@
 4. Jangan gunakan `scripts/demo-drift.sh` sebagai bukti notifikasi end-to-end:
    skrip itu hanya memakai baseline sementara, tidak mengubah host, dan
    memverifikasi jalur metric checker.
+5. Untuk uji end-to-end di mode rootless, baseline ter-deploy ada di
+   `.local/lib/fleet-compliance/baselines/<node>.yml` (satu file per node).
+   Ubah file runtime tersebut (bukan source di Git), jalankan
+   `systemctl --user start fleet-compliance-<node>.service`, tunggu alert,
+   lalu pulihkan dengan menjalankan ulang playbook.
 
 Rollback konfigurasi Ansible dengan revert perubahan baseline/inventory di
 Git lalu jalankan playbook lagi. Bila versi exporter bermasalah, pin versi
