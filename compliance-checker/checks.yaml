@@ -24,13 +24,22 @@ checks:
     timeout: 10
     cmd: |
       if command -v sshd >/dev/null 2>&1; then
-        sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2; exit}'
+        val=$(sshd -T 2>/dev/null | awk '/^permitrootlogin/{print $2; exit}')
+        if [ -n "$val" ]; then
+          echo "$val"
+        else
+          # Non-root tidak bisa membaca host key untuk `sshd -T`; parse efektif
+          # dengan urutan Include (drop-in dulu, lalu sshd_config) dan ambil
+          # nilai pertama yang aktif. Default upstream: prohibit-password.
+          { cat /etc/ssh/sshd_config.d/*.conf 2>/dev/null; cat /etc/ssh/sshd_config 2>/dev/null; } \
+            | awk 'BEGIN{v="prohibit-password"} {sub(/^[[:space:]]+/,"")} /^#/ || NF==0 {next} tolower($1)=="permitrootlogin" {v=tolower($2); exit} END{print v}'
+        fi
       elif [ -f /etc/ssh/sshd_config ]; then
-        awk 'BEGIN{v="no"} /^[[:space:]]*#?[[:space:]]*PermitRootLogin[[:space:]]/{v=$2} END{print v}' /etc/ssh/sshd_config
+        awk 'BEGIN{v="prohibit-password"} {sub(/^[[:space:]]+/,"")} /^#/ || NF==0 {next} tolower($1)=="permitrootlogin" {v=tolower($2); exit} END{print v}' /etc/ssh/sshd_config
       else
         echo no-sshd
       fi
-    expect_equals: no
+    expect_equals: "no"
 
   # --- 2. SSH password auth harus disabled ----------------------------------
   - id: ssh_password_auth
@@ -40,13 +49,20 @@ checks:
     timeout: 10
     cmd: |
       if command -v sshd >/dev/null 2>&1; then
-        sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2; exit}'
+        val=$(sshd -T 2>/dev/null | awk '/^passwordauthentication/{print $2; exit}')
+        if [ -n "$val" ]; then
+          echo "$val"
+        else
+          # Fallback non-root: parse drop-in + sshd_config; default upstream yes.
+          { cat /etc/ssh/sshd_config.d/*.conf 2>/dev/null; cat /etc/ssh/sshd_config 2>/dev/null; } \
+            | awk 'BEGIN{v="yes"} {sub(/^[[:space:]]+/,"")} /^#/ || NF==0 {next} tolower($1)=="passwordauthentication" {v=tolower($2); exit} END{print v}'
+        fi
       elif [ -f /etc/ssh/sshd_config ]; then
-        awk 'BEGIN{v="no"} /^[[:space:]]*#?[[:space:]]*PasswordAuthentication[[:space:]]/{v=$2} END{print v}' /etc/ssh/sshd_config
+        awk 'BEGIN{v="yes"} {sub(/^[[:space:]]+/,"")} /^#/ || NF==0 {next} tolower($1)=="passwordauthentication" {v=tolower($2); exit} END{print v}' /etc/ssh/sshd_config
       else
         echo no-sshd
       fi
-    expect_equals: no
+    expect_equals: "no"
 
   # --- 3. Firewall aktif -----------------------------------------------------
   - id: firewall_active
@@ -56,6 +72,13 @@ checks:
     timeout: 15
     cmd: |
       if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+        echo active-ufw
+      elif command -v ufw >/dev/null 2>&1 \
+        && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null \
+        && grep -q '^DEFAULT_INPUT_POLICY="DROP"' /etc/default/ufw 2>/dev/null \
+        && systemctl is-active --quiet ufw 2>/dev/null; then
+        # Fallback non-root: ufw status butuh root; verifikasi konfigurasi
+        # persisten (enabled + default DROP) dan unit firewall aktif.
         echo active-ufw
       elif command -v nft >/dev/null 2>&1 && nft list ruleset 2>/dev/null | grep -q 'policy drop'; then
         echo active-nft
@@ -115,11 +138,12 @@ checks:
     description: Tidak ada upgrade OS tertunda (proxy konservatif; bukan pemindai CVE)
     severity: critical
     type: shell
-    timeout: 60
+    timeout: 180
     cmd: |
       if command -v apt-get >/dev/null 2>&1; then
         # apt-get simulation does not modify packages; counting all upgrades is
         # conservative but does not replace a vulnerability-database scan.
+        # Debug::NoLocking menghindari menunggu lock apt milik proses lain.
         apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null | awk '/^[0-9]* upgraded/{print $1; exit}'
       elif command -v dnf >/dev/null 2>&1; then
         dnf -q updateinfo list security 2>/dev/null | grep -c 'CVE-' || echo 0

@@ -24,6 +24,11 @@ class ComplianceCheckerTests(unittest.TestCase):
         self.assertEqual(len(checks), 12)
         self.assertEqual(len({check["id"] for check in checks}), 12)
         self.assertEqual(checks[0]["cmd"].splitlines()[0], "if command -v sshd >/dev/null 2>&1; then")
+        # YAML 1.1 membaca `no` tanpa kutip sebagai boolean False; nilai
+        # pembanding harus tetap string "no" agar check SSH bisa pass.
+        by_id = {check["id"]: check for check in checks}
+        self.assertEqual(by_id["ssh_root_login"]["expect_equals"], "no")
+        self.assertEqual(by_id["ssh_password_auth"]["expect_equals"], "no")
 
     def test_check_drift_marks_unverifiable_package_inventory(self):
         with patch.object(checker, "_installed_packages", return_value=None):
@@ -109,6 +114,9 @@ class ComplianceCheckerTests(unittest.TestCase):
             self.assertEqual(status, 0)
             self.assertTrue(metrics_file.is_file())
             self.assertIn('compliance_score{node="node-a"} 1.0000', metrics_file.read_text())
+            # node_exporter (user non-root) harus bisa membaca metrics pada
+            # mode system-scope di mana checker berjalan sebagai root.
+            self.assertEqual(metrics_file.stat().st_mode & 0o777, 0o644)
 
     def test_missing_explicit_baseline_is_an_error_not_a_no_drift_result(self):
         with tempfile.TemporaryDirectory() as tmp:

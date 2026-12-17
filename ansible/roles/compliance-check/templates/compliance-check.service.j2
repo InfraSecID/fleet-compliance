@@ -4,10 +4,12 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-{% if compliance_systemd_scope == 'system' %}
-User={{ node_exporter_service_user }}
-Group={{ node_exporter_service_user }}
-{% endif %}
+# Mode system-scope sengaja berjalan sebagai root (default systemd): check
+# seperti `sshd -T`, `ufw status`, dan pembacaan state host membutuhkan hak
+# baca yang tidak dimiliki akun terbatas. Hardening di bawah membatasi root
+# hanya bisa menulis direktori textfile, dan output metrics dibuat 0644 agar
+# node_exporter (user non-root) tetap dapat membacanya. Mode user-scope
+# berjalan sebagai user pemilik session tanpa User=.
 Environment=FLEET_NODE={{ inventory_hostname }}
 ExecStart=/usr/bin/python3 {{ compliance_dir }}/main.py --node {{ inventory_hostname }} --checks {{ compliance_dir }}/checks.yaml --baseline {{ compliance_baseline_path }} --output {{ node_exporter_textfile_dir }}/compliance.prom
 UMask=0027

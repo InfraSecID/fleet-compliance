@@ -464,6 +464,10 @@ def atomic_write(path: str, content: str):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(content)
+        # mkstemp membuat 0600; pada mode system-scope checker berjalan sebagai
+        # root sedangkan node_exporter adalah user terbatas yang harus membaca
+        # file ini. Metrics bukan rahasia, jadi 0644 aman dan kompatibel.
+        os.chmod(tmp, 0o644)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
