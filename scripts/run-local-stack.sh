@@ -83,8 +83,10 @@ python3 "$ROOT/scripts/render-alertmanager-config.py" \
 # Grafana provisioning: dashboards.yml memakai path absolut container
 # (/var/lib/grafana/dashboards). Render salinan utk host agar dashboard tetap
 # ditemukan tanpa Docker.
+# Direktori plugins/alerting dibuat kosong agar Grafana tidak mencatat error
+# "directory does not exist" saat provisioning.
 PROV="$RUN/grafana-provisioning"
-mkdir -p "$PROV/dashboards" "$PROV/datasources"
+mkdir -p "$PROV/dashboards" "$PROV/datasources" "$PROV/plugins" "$PROV/alerting"
 cp "$ROOT/docker-compose/config/grafana/provisioning/datasources/prometheus.yml" \
    "$PROV/datasources/prometheus.yml"
 sed "s#/var/lib/grafana/dashboards#$ROOT/docker-compose/config/grafana/dashboards#" \
