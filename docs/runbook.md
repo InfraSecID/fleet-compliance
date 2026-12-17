@@ -9,9 +9,11 @@
    Prometheus yang diperbolehkan.
 3. Tambahkan baseline untuk role di `compliance-checker/baselines/` bila
    role-nya baru.
-4. Verifikasi akses:
+4. Verifikasi akses SSH dan preflight deploy (kunci dedicated, syntax,
+   SSH, sudo NOPASSWD):
 
    ```bash
+   scripts/prepare-ssh-deploy.sh
    cd ansible
    ANSIBLE_CONFIG=ansible.cfg ansible -i inventory/hosts.ssh.ini fleet -m ping
    ```

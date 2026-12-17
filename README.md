@@ -109,12 +109,28 @@ Node Exporter milik systemd tidak ikut dimatikan).
 
 ## Deploy ke VM
 
-1. Siapkan tiga Ubuntu/Debian node, akun SSH khusus, key-based auth, dan aturan
-   firewall yang hanya mengizinkan port 9100 dari IP host Prometheus.
-2. Ganti alamat dokumentasi di `ansible/inventory/hosts.ssh.ini`; atur user/key
+1. Siapkan tiga Ubuntu/Debian node, akun SSH khusus dengan sudo NOPASSWD
+   untuk deploy, key-based auth, dan aturan firewall yang hanya mengizinkan
+   port 9100 dari IP host Prometheus.
+2. Buat kunci SSH dedicated (tidak pernah di-commit) dan salin ke tiap VM:
+
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_fleet
+   ssh-copy-id -i ~/.ssh/id_ed25519_fleet.pub ansible@<ip-vm>
+   ```
+
+3. Ganti alamat dokumentasi di `ansible/inventory/hosts.ssh.ini`; atur user/key
    sesuai host. Jangan commit alamat sensitif atau private key.
-3. Jalankan `ansible -i inventory/hosts.ssh.ini fleet -m ping`.
-4. Deploy sebagai service systemd sistem dengan akun `node_exporter` terbatas:
+4. Jalankan preflight (cek kunci, inventory, syntax playbook, SSH, dan sudo):
+
+   ```bash
+   scripts/prepare-ssh-deploy.sh
+   ```
+
+   `--syntax-only` menjalankan validasi tanpa mencoba koneksi. Alamat contoh
+   `192.168.56.10x` sengaja dianggap placeholder dan membuat cek koneksi
+   dilewati sampai diganti IP VM nyata.
+5. Deploy sebagai service systemd sistem:
 
    ```bash
    cd ansible
@@ -123,7 +139,13 @@ Node Exporter milik systemd tidak ikut dimatikan).
      -e node_exporter_systemd_scope=system
    ```
 
-5. Ubah target pada
+   Pada mode ini Node Exporter berjalan sebagai akun `node_exporter`, sedangkan
+   checker berjalan sebagai root dengan `ProtectSystem=strict` (hanya boleh
+   menulis direktori textfile) karena check seperti `sshd -T` dan `ufw status`
+   membutuhkan hak baca sistem. File metrics ditulis `0644` agar tetap terbaca
+   Node Exporter.
+
+6. Ubah target pada
    `docker-compose/config/prometheus/prometheus.yml` menjadi IP VM aktual
    (port 9100), lalu jalankan stack. Jangan biarkan port exporter terbuka ke
    seluruh jaringan.
