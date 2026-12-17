@@ -1,11 +1,17 @@
 ---
+# Handlers compliance-check -- dijalankan HANYA bila unit file berubah.
+# Gating scope WAJIB: handler system-scope tidak boleh jalan di mode rootless
+# (akan mencoba sudo dan gagal). Flush terjadi sebelum enable timer.
+
 - name: Reload compliance systemd user
   ansible.builtin.systemd:
     daemon_reload: true
     scope: user
+  when: compliance_systemd_scope == 'user'
 
 - name: Reload compliance systemd system
   ansible.builtin.systemd:
     daemon_reload: true
     scope: system
   become: true
+  when: compliance_systemd_scope == 'system'

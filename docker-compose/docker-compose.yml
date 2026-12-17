@@ -29,7 +29,7 @@ services:
     restart: unless-stopped
 
   grafana:
-    image: grafana/grafana:12.3.1
+    image: grafana/grafana:13.4.0
     container_name: fleet-grafana
     network_mode: host
     environment:

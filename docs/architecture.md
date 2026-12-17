@@ -123,12 +123,12 @@ flowchart TB
 | 1 | **Node Exporter** | 1.13.1 | Expose metrics OS/hardware (CPU, mem, disk, uptime) dari tiap node | Standar de-facto ecosystem Prometheus; tidak perlu agent lain; sudah mendukung **textfile collector** sehingga compliance metrics bisa ikut ter-scrape tanpa komponen tambahan. |
 | 2 | **Ansible** | Core 2.21.x (local validation) | Inventory management, deploy agent, eksekusi compliance check, orkestrasi drift remediation | Agentless (cuma butuh SSH), **idempotent** (module `state=present` → run ke-2 `changed=0`), declarative — cocok untuk demo idempotency. |
 | 3 | **Prometheus** | 3.17.0 | Metrics collection, storage TSDB, eval alert rules, query API untuk laporan | Pull model → node yang mati otomatis terdeteksi (`up == 0`); PromQL memudahkan hitung skor rata-rata 7 hari untuk laporan. |
-| 4 | **Grafana** | 12.3.1 (Compose pin) | Visualisasi: gauge skor, tabel fail, tren 7 hari, status node | Provisioning via file → dashboard reproducible dari Git (tidak klik-klik manual). |
+| 4 | **Grafana** | 13.4.0 | Visualisasi: gauge skor, tabel fail, tren 7 hari, status node | Provisioning via file → dashboard reproducible dari Git (tidak klik-klik manual). |
 | 5 | **Alertmanager** | 0.35.1 | Dedup, silencing, routing, templating alert → webhook opsional | Dipisah dari Prometheus karena **alerting policy berbeda dari storage**; bisa route per severity tanpa ubah rules. |
 | 6 | **Custom Compliance Checker** (Python) | Python 3.10+ (uji lokal 3.12) | Menjalankan baseline checks → output format Prometheus di textfile collector | Kenapa Python, bukan Ansible saja: Ansible bagus untuk **remediation**, tapi butuh SSH setiap 5 menit = overhead & single point of failure (controller mati = monitoring mati). Checker lokal jalan **otomatis di node**, Ansible cuma untuk deploy. |
 | 7 | **systemd timer** | bawaan OS | Menjalankan checker tiap 5 menit + laporan mingguan Senin 07:00 | Kenapa systemd timer, bukan cron: punya `OnCalendar` konsisten, log via `journalctl`, dependency (`After=network-online.target`), dan retry (`Persistent=true` jika host sempat mati. |
 | 8 | **PostgreSQL** | 17.x | *(Opsional)* historis hasil compliance untuk long-term trend | **Keputusan: TIDAK dipakai di v1.** Prometheus TSDB (retention 15–90 hari) sudah cukup untuk tren 7–30 hari. Menambah DB = menambah backup/maintenance yang tidak menambah nilai demo. Bisa ditambahkan nanti untuk audit jangka panjang (>90 hari). |
-| 9 | **Docker Compose** | v2 | Menjalankan Prometheus/Grafana/Alertmanager sebagai satu stack | Stack observability **stateless & terisolasi** dari host; `docker compose up -d` = satu perintah reproducible. Ansible/Tidak pakai Docker untuk agent di node karena targetnya host fisik/VM nyata. |
+| 9 | **Docker Compose** (atau **runner rootless**) | v2 / binary ter-pin | Menjalankan Prometheus/Grafana/Alertmanager sebagai satu stack | Mode utama memakai Compose; bila Docker tidak tersedia, `scripts/start-stack.sh` otomatis menjalankan binary yang sama sebagai proses user (`.local/run/`). Ansible tidak memakai Docker untuk agent di node karena targetnya host fisik/VM nyata. |
 
 ### Kenapa arsitektur ini (keputusan desain penting)
 
@@ -147,6 +147,11 @@ flowchart TB
    monitoring tidak bergantung pada Ansible controller.
 5. **Konfigurasi sebagai kode (Git)** — semua dashboard, alert rule, inventory
    adalah file yang bisa di-review & di-rollback.
+6. **Dua mode runtime, satu konfigurasi** — Prometheus/Alertmanager/Grafana
+   membaca file yang sama baik dijalankan Docker Compose maupun proses lokal
+   rootless. Mode rootless hanya merender salinan provisioning (path absolut)
+   dan memakai `systemd --user`; berguna untuk host tanpa root/Docker, dan
+   membuat project bisa diuji di Linux mana pun.
 
 ---
 

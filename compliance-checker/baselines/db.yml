@@ -1,4 +1,7 @@
 # Baseline drift: fleet-db-01 (role: db)
+# Lihat catatan mode rootless di web.yml. Di VM nyata tambahkan:
+#   required_packages: [curl, ufw, fail2ban, openssh-server, acl]
+#   required_services: [ssh, ufw]
 version: 1
 node: fleet-db-01
 role: db
@@ -6,12 +9,10 @@ role: db
 required_packages:
   - curl
   - ufw
-  - fail2ban
-  - openssh-server
-  - acl
+  - python3
 
 required_services:
-  - ssh
+  - systemd-journald
   - ufw
 
 required_sysctl:

@@ -20,9 +20,11 @@ bahwa skor berasal dari 12 check dengan kebijakan fail-closed.
 
 ## 1:05–1:45 — Alert node down
 
-Matikan Node Exporter pada satu VM lab, bukan host workstation. Tunjukkan
-`up == 0`, alert `NodeDown` setelah satu menit, dan status notifikasi pada
-Alertmanager. Nyalakan kembali service dan tunjukkan alert resolve.
+Matikan Node Exporter pada satu VM lab, bukan host workstation (pada demo
+rootless: `systemctl --user stop node_exporter@fleet-db-01.service`). Tunjukkan
+`up == 0`, alert `NodeDown` setelah satu menit, status di Alertmanager, dan
+log notifikasi (pada mode rootless: `.local/run/notifications.log`). Nyalakan
+kembali service dan tunjukkan alert resolve.
 
 ## 1:45–2:25 — Config drift
 

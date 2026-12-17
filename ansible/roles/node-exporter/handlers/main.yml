@@ -1,23 +1,25 @@
 ---
 # Handlers node-exporter -- dijalankan HANYA bila task notify berubah.
-# MENGAPA handler terpisah: reload/restart mahal, jangan lakukan tiap run.
+# Gating scope WAJIB agar mode rootless tidak menyentuh jalur sudo/system.
 
 - name: Reload systemd user
   ansible.builtin.systemd:
     daemon_reload: true
     scope: user
+  when: node_exporter_systemd_scope == 'user'
 
 - name: Reload systemd system
   ansible.builtin.systemd:
     daemon_reload: true
+    scope: system
   become: true
+  when: node_exporter_systemd_scope == 'system'
 
 - name: Restart node_exporter user
   ansible.builtin.systemd:
     name: "node_exporter@{{ inventory_hostname }}.service"
     scope: user
     state: restarted
-    daemon_reload: true
   when: node_exporter_systemd_scope == 'user'
 
 - name: Restart node_exporter system
@@ -25,6 +27,5 @@
     name: "node_exporter@{{ inventory_hostname }}.service"
     scope: system
     state: restarted
-    daemon_reload: true
   become: true
   when: node_exporter_systemd_scope == 'system'

@@ -1,5 +1,6 @@
 # Baseline drift: fleet-bastion-01 (role: bastion)
 # Bastion = pintu masuk satu-satunya, baseline paling ketat.
+# Di VM nyata tambahkan: fail2ban, openssh-server, auditd + service-nya.
 version: 1
 node: fleet-bastion-01
 role: bastion
@@ -7,14 +8,11 @@ role: bastion
 required_packages:
   - curl
   - ufw
-  - fail2ban
-  - openssh-server
-  - auditd
+  - python3
 
 required_services:
-  - ssh
+  - systemd-journald
   - ufw
-  - fail2ban
 
 required_sysctl:
   kernel.randomize_va_space: "2"

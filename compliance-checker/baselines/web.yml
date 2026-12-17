@@ -1,6 +1,16 @@
 # Baseline drift: fleet-web-01 (role: web)
-# Berisi "janji konfigurasi" node ini. Compliance checker membandingkan
-# state aktual vs file ini dan mengekspos config_drift{item} bila berbeda.
+# =============================================================================
+# Baseline = "janji konfigurasi" node ini. Checker membandingkan state aktual
+# vs file ini dan mengekspos config_drift{item} bila berbeda.
+#
+# CATATAN MODE ROOTLESS (single-host demo):
+#   Di VM nyata, baseline produksi menuntut fail2ban/openssh-server/auditd.
+#   Host demo ini tidak memasang paket tersebut (butuh root), jadi baseline
+#   sengaja dibatasi ke item yang benar-benar bisa diverifikasi sebagai user.
+#   Saat deploy ke VM (hosts.ssh.ini), tambahkan paket & service produksi:
+#     required_packages: [curl, ufw, fail2ban, openssh-server]
+#     required_services: [ssh, ufw, fail2ban]
+# =============================================================================
 version: 1
 node: fleet-web-01
 role: web
@@ -8,16 +18,14 @@ role: web
 required_packages:
   - curl
   - ufw
-  - fail2ban
-  - openssh-server
+  - python3
 
 required_services:
-  - ssh
-  - ufw
+  - systemd-journald
 
 required_sysctl:
   kernel.randomize_va_space: "2"
   net.ipv4.ip_forward: "0"
 
-# Hash isi file kunci (sha256). kosongkan bila ingin check hanya keberadaan.
+# Hash file kunci (sha256). Kosong = hanya cek item di atas.
 file_hashes: {}

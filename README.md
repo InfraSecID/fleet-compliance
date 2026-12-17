@@ -40,21 +40,37 @@ from the repository so the demo can be repeated and reviewed.
 
 ## Prasyarat
 
-- Linux host, Python 3.10+; PyYAML opsional (checker punya fallback YAML subset).
+- Linux host (x86_64/arm64), Python 3.10+; PyYAML opsional (checker punya
+  fallback YAML subset).
 - Ansible Core untuk deploy/validasi inventory.
-- Docker Engine + Compose v2 untuk Grafana/Prometheus/Alertmanager.
+- systemd (scope `--user` untuk mode rootless, atau system scope dengan root).
+- Stack observability berjalan dalam salah satu dari dua mode:
+  - **Rootless (default, tanpa Docker/root):** binary Prometheus, Alertmanager,
+    Grafana, dan Node Exporter di `.local/`.
+  - **Docker:** Docker Engine + Compose v2; service dijalankan sebagai container.
 - Akses SSH key dan tiga VM jika memakai mode SSH.
-- Port lokal 3000, 9090, 9093, 9100–9102 tersedia.
+- Port lokal 3000, 9090, 9093, 9095 (opsional webhook sink), 9100–9102 tersedia.
 
 `scripts/setup-host.sh` hanya memeriksa tool yang ada—tidak mengubah host,
 memasang paket, membuat VM, atau mengaktifkan layanan.
+Untuk mengunduh binary ter-pin ke `.local/` (idempotent, tanpa root):
 
-## Mulai cepat: simulasi lokal
+```bash
+scripts/install-local-stack.sh
+```
+
+## Mulai cepat: simulasi lokal (rootless, tanpa root)
+
+Cara ini diuji di Linux Mint/Ubuntu tanpa passwordless sudo dan tanpa Docker.
+Semua komponen berjalan sebagai user biasa lewat systemd `--user` + proses
+lokal yang di-bind ke loopback.
 
 ```bash
 cp .env.example .env
 # Ganti GRAFANA_ADMIN_PASSWORD dengan nilai kuat; webhook opsional.
 chmod 600 .env
+
+scripts/install-local-stack.sh   # unduh binary ter-pin ke .local/ (sekali)
 
 cd ansible
 ANSIBLE_CONFIG=ansible.cfg ansible -i inventory/hosts.ini fleet -m ping
@@ -64,7 +80,16 @@ cd ..
 scripts/start-stack.sh
 curl -fsS http://127.0.0.1:9100/metrics | grep -E '^(compliance_|config_drift)'
 curl -fsS http://127.0.0.1:9090/-/healthy
+curl -fsS http://127.0.0.1:3000/api/health
 ```
+
+`scripts/start-stack.sh` otomatis memilih backend:
+
+- **Docker Compose** bila `docker compose` tersedia.
+- **Lokal/rootless** bila tidak: `scripts/run-local-stack.sh` menjalankan
+  Prometheus (:9090), Alertmanager (:9093), Grafana (:3000), tiga Node Exporter
+  (:9100–9102 bila belum jalan), dan webhook sink lokal (:9095) sebagai proses
+  user dengan pidfile/log di `.local/run/`.
 
 Dashboard: <http://127.0.0.1:3000> (login menggunakan `.env`). Prometheus dan
 Grafana di Compose memakai host network Linux dan di-bind ke loopback; ini
@@ -78,6 +103,9 @@ Untuk demo fleet sesungguhnya, gunakan VM dan inventory SSH.
 Pada mode user-systemd, timer tetap bergantung pada sesi user; bila harus terus
 berjalan setelah logout, aktifkan lingering secara sadar menggunakan
 `loginctl enable-linger "$USER"` (membutuhkan hak administrator).
+
+Menghentikan stack: `scripts/stop-stack.sh` (Docker Compose atau pidfile lokal;
+Node Exporter milik systemd tidak ikut dimatikan).
 
 ## Deploy ke VM
 
@@ -136,8 +164,12 @@ Rules: compliance score <70% selama 5 menit, target node down 1 menit,
 Alertmanager menampilkan alert lokal. Untuk notifikasi keluar, atur
 `ALERTMANAGER_WEBHOOK_URL` di `.env` ke endpoint webhook HTTP(S) yang Anda
 kendalikan; `scripts/start-stack.sh` merender konfigurasi ke `.local/` dengan
-mode 0600. Tanpa URL, tidak ada notifikasi eksternal. Jangan masukkan URL
-rahasia ke file yang di-commit.
+mode 0600. Tanpa URL, tidak ada notifikasi eksternal. Pada mode rootless, bila
+URL eksternal kosong, runner mengarahkan webhook ke sink lokal
+`http://127.0.0.1:9095/` (`scripts/notify-sink.py`) agar pengiriman notifikasi
+tetap dapat dibuktikan; setiap payload dicatat di
+`.local/run/notifications.log`. Jangan masukkan URL rahasia ke file yang
+di-commit.
 
 ## Laporan mingguan
 
@@ -165,11 +197,14 @@ python3 -m unittest discover -s tests -v
 python3 -m py_compile compliance-checker/main.py scripts/weekly-report.py
 (cd ansible && ANSIBLE_CONFIG=ansible.cfg ansible-playbook -i inventory/hosts.ini playbooks/site.yml --syntax-check)
 python3 scripts/render-alertmanager-config.py
-.local/share/prometheus-3.17.0.linux-amd64/promtool check config \
-  docker-compose/config/prometheus/prometheus.yml \
-  --rule-files docker-compose/config/prometheus/alerts.yml
-.local/share/alertmanager-0.35.1.linux-amd64/amtool check-config .local/alertmanager.yml
+.local/bin/promtool check config docker-compose/config/prometheus/prometheus.yml
+.local/bin/promtool check rules docker-compose/config/prometheus/alerts.yml
+.local/bin/amtool check-config .local/alertmanager.yml
 ```
+
+Catatan: `promtool` v3.17 tidak lagi mengenal flag `--rule-files`; rule
+dimuat dari `rule_files` di dalam file config tersebut. `promtool check rules`
+tetap dipakai untuk memvalidasi file rules secara terpisah.
 
 Panduan operasi, penambahan node, rollback, dan batasan demo ada di
 [docs/runbook.md](docs/runbook.md). Periksa `journalctl --user` untuk mode

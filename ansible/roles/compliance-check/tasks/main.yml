@@ -6,6 +6,7 @@
     mode: "0755"
   loop:
     - "{{ compliance_dir }}"
+    - "{{ compliance_baseline_dir }}"
     - "{{ node_exporter_textfile_dir }}"
     - "{{ compliance_systemd_dir }}"
   become: "{{ compliance_systemd_scope == 'system' }}"
@@ -52,7 +53,7 @@
 - name: Deploy node-specific drift baseline
   ansible.builtin.copy:
     src: "{{ fleet_root }}/compliance-checker/baselines/{{ node_role }}.yml"
-    dest: "{{ compliance_dir }}/baseline.yml"
+    dest: "{{ compliance_baseline_path }}"
     mode: "0644"
   become: "{{ compliance_systemd_scope == 'system' }}"
   notify:
@@ -79,13 +80,18 @@
     - Reload compliance systemd user
     - Reload compliance systemd system
 
+# Flush reload SEBELUM enable/start, supaya systemd sudah membaca unit baru.
+# Setelah flush, task enable memakai daemon_reload=false -> run kedua changed=0.
+- name: Flush handlers to load new systemd units
+  ansible.builtin.meta: flush_handlers
+
 - name: Enable and start compliance timer (user scope)
   ansible.builtin.systemd:
     name: "fleet-compliance-{{ inventory_hostname }}.timer"
     scope: user
     enabled: true
     state: started
-    daemon_reload: true
+    daemon_reload: false
   when: compliance_systemd_scope == 'user'
 
 - name: Enable and start compliance timer (system scope)
@@ -94,6 +100,24 @@
     scope: system
     enabled: true
     state: started
-    daemon_reload: true
+    daemon_reload: false
   become: true
   when: compliance_systemd_scope == 'system'
+
+# --- Jalankan sekali bila metrics belum ada (demo langsung punya data) ------
+- name: Stat existing compliance metrics
+  ansible.builtin.stat:
+    path: "{{ node_exporter_textfile_dir }}/compliance.prom"
+  register: compliance_prom
+
+- name: Run compliance check once for immediate data
+  ansible.builtin.command:
+    cmd: >-
+      /usr/bin/python3 {{ compliance_dir }}/main.py
+      --node {{ inventory_hostname }}
+      --checks {{ compliance_dir }}/checks.yaml
+      --baseline {{ compliance_baseline_path }}
+      --output {{ node_exporter_textfile_dir }}/compliance.prom
+  become: "{{ compliance_systemd_scope == 'system' }}"
+  when: not compliance_prom.stat.exists
+  changed_when: true

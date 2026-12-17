@@ -79,8 +79,32 @@
 Rollback konfigurasi Ansible dengan revert perubahan baseline/inventory di
 Git lalu jalankan playbook lagi. Bila versi exporter bermasalah, pin versi
 sebelumnya di `ansible/inventory/group_vars/all.yml` dan deploy ulang. Untuk
-menghentikan stack: `scripts/stop-stack.sh`; data dashboard/TSDB tetap ada
-di Docker volumes. Jangan hapus volume kecuali data memang boleh dibuang.
+menghentikan stack: `scripts/stop-stack.sh`; pada mode Docker data
+dashboard/TSDB tetap ada di Docker volumes, sedangkan pada mode rootless data
+ada di `.local/run/data/`. Jangan hapus data tersebut kecuali memang boleh
+dibuang.
+
+## Stack observability: mode rootless (tanpa Docker)
+
+1. Siapkan binary ter-pin: `scripts/install-local-stack.sh` (idempotent).
+2. Isi `.env` (minimal `GRAFANA_ADMIN_PASSWORD`; `ALERTMANAGER_WEBHOOK_URL`
+   opsional, contoh `http://127.0.0.1:9095/` untuk webhook sink lokal).
+3. Jalankan node exporter + timer lewat playbook, lalu `scripts/start-stack.sh`.
+4. Health check:
+   - `curl -fsS http://127.0.0.1:9090/-/healthy`
+   - `curl -fsS http://127.0.0.1:9093/-/healthy`
+   - `curl -fsS http://127.0.0.1:3000/api/health`
+5. Log proses ada di `.local/run/logs/`; pidfile di `.local/run/`.
+   Notifikasi webhook yang diterima sink tercatat di
+   `.local/run/notifications.log`.
+6. Hentikan dengan `scripts/stop-stack.sh`. Unit systemd `--user`
+   (`node_exporter@*`, `fleet-compliance-*`) tetap berjalan sampai dihentikan
+   lewat `systemctl --user`.
+
+Bila Prometheus gagal start, validasi config dengan
+`.local/bin/promtool check config docker-compose/config/prometheus/prometheus.yml`.
+Bila Grafana tidak menemukan dashboard, pastikan provisioning hasil render ada
+di `.local/run/grafana-provisioning/dashboards/dashboards.yml`.
 
 ## Laporan mingguan
 

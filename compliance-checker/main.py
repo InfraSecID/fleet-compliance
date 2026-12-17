@@ -424,13 +424,13 @@ def render_metrics(node: str, results: list, drifts: list, score: float,
         "# HELP compliance_score Fraction of compliance checks passed on the node.",
         "# TYPE compliance_score gauge",
         'compliance_score{node="%s"} %.4f' % (_esc(node), score),
-        "# HELP compliance_check_duration_ms Duration of each compliance check.",
-        "# TYPE compliance_check_duration_ms gauge",
+        "# HELP compliance_check_duration_seconds Duration of each compliance check.",
+        "# TYPE compliance_check_duration_seconds gauge",
     ]
     for r in results:
         lines.append(
-            'compliance_check_duration_ms{node="%s",check="%s"} %d'
-            % (_esc(node), _esc(r["id"]), r["duration_ms"])
+            'compliance_check_duration_seconds{node="%s",check="%s"} %.3f'
+            % (_esc(node), _esc(r["id"]), r["duration_ms"] / 1000.0)
         )
     lines += [
         "# HELP compliance_last_run_timestamp_seconds Unix time of last checker run.",

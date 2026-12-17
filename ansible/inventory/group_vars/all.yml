@@ -29,7 +29,9 @@ node_exporter_allowed_source: "127.0.0.1"
 node_exporter_service_user: node_exporter
 
 # --- Compliance checker -----------------------------------------------------
-compliance_dir: "{{ '/opt/fleet-compliance' if compliance_systemd_scope == 'system' else fleet_root + '/compliance-checker' }}"
+# Rootless: deploy ke .local/lib (bukan folder source) agar copy src != dest
+# dan artefak runtime tidak mengotori repo.
+compliance_dir: "{{ '/opt/fleet-compliance' if compliance_systemd_scope == 'system' else fleet_root + '/.local/lib/fleet-compliance' }}"
 compliance_state_dir: "{{ fleet_root }}/state/{{ inventory_hostname }}"
 compliance_systemd_scope: "{{ node_exporter_systemd_scope }}"
-compliance_systemd_dir: "{{ '/etc/systemd/system' if compliance_systemd_scope == 'system' else ansible_env.HOME + '/.config/systemd/user' }}"
+compliance_systemd_dir: "{{ '/etc/systemd/system' if compliance_systemd_scope == 'system' else ansible_facts.env.HOME + '/.config/systemd/user' }}"

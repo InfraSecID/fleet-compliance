@@ -75,7 +75,7 @@
 
 - name: Extract node_exporter
   ansible.builtin.unarchive:
-    src: "{{ node_exporter_root }}/node_exporter.tar.gz"
+    src: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}.tar.gz"
     dest: "{{ node_exporter_root }}"
     remote_src: true
     creates: "{{ node_exporter_root }}/node_exporter-{{ node_exporter_version }}.linux-{{ node_exporter_arch }}/node_exporter"
@@ -91,7 +91,7 @@
     dest: "{{ node_exporter_bindir }}/node_exporter"
     state: link
     force: true
-    become: "{{ node_exporter_systemd_scope == 'system' }}"
+  become: "{{ node_exporter_systemd_scope == 'system' }}"
   notify:
     - Restart node_exporter user
     - Restart node_exporter system
@@ -100,7 +100,7 @@
 - name: Install node_exporter systemd unit (user scope)
   ansible.builtin.template:
     src: node-exporter.service.j2
-    dest: "{{ ansible_env.HOME }}/.config/systemd/user/node_exporter@{{ inventory_hostname }}.service"
+    dest: "{{ ansible_facts.env.HOME }}/.config/systemd/user/node_exporter@{{ inventory_hostname }}.service"
     mode: "0644"
   when: node_exporter_systemd_scope == 'user'
   notify: Reload systemd user
@@ -116,6 +116,10 @@
   notify: Reload systemd system
   register: ne_unit_sys
 
+# Flush reload SEBELUM enable/start agar systemd membaca unit baru.
+- name: Flush handlers to load new systemd units
+  ansible.builtin.meta: flush_handlers
+
 # --- 5. Enable + start (idempotent via service module) ---------------------
 - name: Enable and start node_exporter (user scope)
   ansible.builtin.systemd:
@@ -123,7 +127,7 @@
     scope: user
     enabled: true
     state: started
-    daemon_reload: true
+    daemon_reload: false
   when: node_exporter_systemd_scope == 'user'
 
 - name: Enable and start node_exporter (system scope)
@@ -131,7 +135,7 @@
     name: "node_exporter@{{ inventory_hostname }}.service"
     enabled: true
     state: started
-    daemon_reload: true
+    daemon_reload: false
   when: node_exporter_systemd_scope == 'system'
   become: true
 
