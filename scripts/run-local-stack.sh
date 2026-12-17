@@ -143,8 +143,8 @@ fi
 
 # --- Tunggu health check -----------------------------------------------------
 echo "== Menunggu health check =="
-# VM/laptop lambat bisa butuh puluhan detik untuk inisialisasi DB Grafana.
-for i in $(seq 1 90); do
+# VM/laptop/WSL lambat bisa butuh 60-180 detik untuk inisialisasi DB/plugin Grafana.
+for i in $(seq 1 180); do
   ok=0
   is_up 9090 /-/healthy && ok=$((ok+1))
   is_up 9093 /-/healthy && ok=$((ok+1))
