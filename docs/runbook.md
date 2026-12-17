@@ -1,5 +1,20 @@
 # Runbook Operasional
 
+## Lingkungan eksekusi
+
+- **Linux native / WSL2**: `scripts/setup-host.sh` memeriksa prasyarat;
+  `scripts/setup-host.sh --install` memasang paket dasar (apt/dnf/pacman).
+  Khusus WSL, aktifkan systemd lebih dulu dengan
+  `sudo scripts/setup-wsl.sh --apply`, lalu `wsl --shutdown` dari Windows dan
+  buka kembali WSL. Clone repo harus berada di filesystem Linux WSL (`~`),
+  bukan `/mnt/c`.
+- **VM fleet**: controller (Linux native/VM/WSL) menjalankan Ansible ke VM
+  melalui `ansible/inventory/hosts.ssh.ini`; VM target memakai scope `system`
+  dan akun SSH dengan sudo NOPASSWD.
+- Stack rootless dijalankan oleh `scripts/start-stack.sh` sebagai unit
+  `systemd --user` `fleet-stack.service` bila tersedia (fallback nohup).
+  `FLEET_STACK_MODE=local|docker|auto` dapat memaksa backend.
+
 ## Menambah node ke fleet
 
 1. Buat VM Ubuntu/Debian di jaringan lab dan buat akun SSH tanpa password
@@ -101,9 +116,11 @@ dibuang.
    - `curl -fsS http://127.0.0.1:9090/-/healthy`
    - `curl -fsS http://127.0.0.1:9093/-/healthy`
    - `curl -fsS http://127.0.0.1:3000/api/health`
-5. Log proses ada di `.local/run/logs/`; pidfile di `.local/run/`.
-   Notifikasi webhook yang diterima sink tercatat di
-   `.local/run/notifications.log`.
+5. Log proses ada di `.local/run/logs/`; bila memakai unit user, lihat juga
+   `journalctl --user -u fleet-stack.service`. Pidfile fallback ada di
+   `.local/run/`. Notifikasi webhook yang diterima sink tercatat di
+   `.local/run/notifications.log`. Startup Grafana di VM/WSL/laptop lambat
+   bisa memakan 60–180 detik sebelum `/api/health` merespons.
 6. Hentikan dengan `scripts/stop-stack.sh`. Unit systemd `--user`
    (`node_exporter@*`, `fleet-compliance-*`) tetap berjalan sampai dihentikan
    lewat `systemctl --user`.
@@ -124,7 +141,8 @@ timer dan output di `reports/`.
 
 - Jangan commit `.env`, Grafana password, webhook URL, SSH private key, atau
   output laporan yang mungkin berisi data internal.
-- `scripts/setup-host.sh` hanya memeriksa dependensi.
+- `scripts/setup-host.sh` hanya memeriksa dependensi; jalankan dengan
+  `--install` bila ingin memasang paket prasyarat (memerlukan sudo).
 - Playbook mode SSH dapat membuat user sistem dan memasang unit systemd pada
   VM target; periksa inventory dan jalankan `--syntax-check`/`--check` dahulu.
 - Batasi akses ke Grafana/Prometheus dan pastikan port 9100 tidak terekspos

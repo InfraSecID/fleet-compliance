@@ -256,7 +256,7 @@ fleet-compliance/
 │
 ├── scripts/
 │   ├── weekly-report.py           # Phase 6: query Prom API → laporan HTML
-│   ├── setup-host.sh              # install prasyarat di host
+│   ├── setup-host.sh              # doctor prasyarat; --install paket dasar
 │   └── demo-drift.sh              # simulasi drift + verifikasi alert
 │
 ├── docs/
